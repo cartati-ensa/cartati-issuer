@@ -1,0 +1,12 @@
+# Contrat B → C (autorisation, reversal) — à compléter dans CFL-22
+openapi: 3.0.3
+info:
+  title: Contrat B → C (autorisation, reversal)
+  version: 0.1.0
+paths:
+  /api/issuer/authorizations:
+    post:
+      summary: TODO CFL-22
+      responses:
+        '200':
+          description: TODO
