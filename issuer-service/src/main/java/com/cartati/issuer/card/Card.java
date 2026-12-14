@@ -22,11 +22,18 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import java.math.BigDecimal;
 
 @Entity
 @Table(
         name = "cards",
-        uniqueConstraints = @UniqueConstraint(name = "uk_card_card_token", columnNames = "card_token"))
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_card_card_token", columnNames = "card_token"),
+                // CFL-46 : empreinte du PAN, unique (plusieurs NULL autorisés : cartes créées avant CFL-46)
+                @UniqueConstraint(name = "uk_card_pan_hash", columnNames = "pan_hash")
+        })
 public class Card {
 
     @Id
@@ -42,6 +49,27 @@ public class Card {
     @Size(max = 32)
     @Column(name = "masked_pan", nullable = false, length = 32)
     private String maskedPan;
+
+
+    /** HMAC-SHA256 du PAN (clé secrète)  */
+    @Size(max = 64)
+    @Column(name = "pan_hash", length = 64)
+    private String panHash;
+
+    /** HMAC-SHA256 du CVV (clé secrète). */
+    @Size(max = 64)
+    @Column(name = "cvv_hash", length = 64)
+    private String cvvHash;
+
+    @DecimalMin("0.01")
+    @Digits(integer = 17, fraction = 2)
+    @Column(name = "daily_limit", precision = 19, scale = 2)
+    private BigDecimal dailyLimit;
+
+    @DecimalMin("0.01")
+    @Digits(integer = 17, fraction = 2)
+    @Column(name = "monthly_limit", precision = 19, scale = 2)
+    private BigDecimal monthlyLimit;
 
     @NotNull
     @Min(1)
@@ -128,6 +156,38 @@ public class Card {
 
     public void setMaskedPan(String maskedPan) {
         this.maskedPan = maskedPan;
+    }
+
+    public String getPanHash() {
+        return panHash;
+    }
+
+    public void setPanHash(String panHash) {
+        this.panHash = panHash;
+    }
+
+    public String getCvvHash() {
+        return cvvHash;
+    }
+
+    public void setCvvHash(String cvvHash) {
+        this.cvvHash = cvvHash;
+    }
+
+    public BigDecimal getDailyLimit() {
+        return dailyLimit;
+    }
+
+    public void setDailyLimit(BigDecimal dailyLimit) {
+        this.dailyLimit = dailyLimit;
+    }
+
+    public BigDecimal getMonthlyLimit() {
+        return monthlyLimit;
+    }
+
+    public void setMonthlyLimit(BigDecimal monthlyLimit) {
+        this.monthlyLimit = monthlyLimit;
     }
 
     public Integer getExpiryMonth() {
