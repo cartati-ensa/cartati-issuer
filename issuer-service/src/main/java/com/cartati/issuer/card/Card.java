@@ -1,0 +1,180 @@
+package com.cartati.issuer.card;
+
+import com.cartati.issuer.account.Account;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+
+@Entity
+@Table(
+        name = "cards",
+        uniqueConstraints = @UniqueConstraint(name = "uk_card_card_token", columnNames = "card_token"))
+public class Card {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @NotBlank
+    @Size(max = 128)
+    @Column(name = "card_token", nullable = false, length = 128)
+    private String cardToken;
+
+    @NotBlank
+    @Size(max = 32)
+    @Column(name = "masked_pan", nullable = false, length = 32)
+    private String maskedPan;
+
+    @NotNull
+    @Min(1)
+    @Max(12)
+    @Column(name = "expiry_month", nullable = false)
+    private Integer expiryMonth;
+
+    @NotNull
+    @Min(1)
+    @Column(name = "expiry_year", nullable = false)
+    private Integer expiryYear;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private CardStatus status;
+
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(name = "card_type", nullable = false, length = 16)
+    private CardType cardType;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @NotNull
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "account_id",
+            nullable = false,
+            foreignKey = @ForeignKey(name = "fk_card_account"))
+    private Account account;
+
+    protected Card() {
+    }
+
+    public Card(
+            String cardToken,
+            String maskedPan,
+            Integer expiryMonth,
+            Integer expiryYear,
+            CardStatus status,
+            CardType cardType,
+            Account account) {
+        this.cardToken = cardToken;
+        this.maskedPan = maskedPan;
+        this.expiryMonth = expiryMonth;
+        this.expiryYear = expiryYear;
+        this.status = status;
+        this.cardType = cardType;
+        this.account = account;
+    }
+
+    @PrePersist
+    void onCreate() {
+        Instant now = Instant.now();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getCardToken() {
+        return cardToken;
+    }
+
+    public void setCardToken(String cardToken) {
+        this.cardToken = cardToken;
+    }
+
+    public String getMaskedPan() {
+        return maskedPan;
+    }
+
+    public void setMaskedPan(String maskedPan) {
+        this.maskedPan = maskedPan;
+    }
+
+    public Integer getExpiryMonth() {
+        return expiryMonth;
+    }
+
+    public void setExpiryMonth(Integer expiryMonth) {
+        this.expiryMonth = expiryMonth;
+    }
+
+    public Integer getExpiryYear() {
+        return expiryYear;
+    }
+
+    public void setExpiryYear(Integer expiryYear) {
+        this.expiryYear = expiryYear;
+    }
+
+    public CardStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(CardStatus status) {
+        this.status = status;
+    }
+
+    public CardType getCardType() {
+        return cardType;
+    }
+
+    public void setCardType(CardType cardType) {
+        this.cardType = cardType;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public Account getAccount() {
+        return account;
+    }
+
+    public void setAccount(Account account) {
+        this.account = account;
+    }
+}
