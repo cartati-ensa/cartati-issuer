@@ -28,3 +28,11 @@ logging:
   pattern:
     # transactionId / correlationId sur chaque ligne (règle commune)
     level: "%5p [%X{correlationId:-}] [%X{transactionId:-}]"
+
+# CFL-46 : émission de cartes
+cartati:
+  issuer:
+    card:
+      bin: ${CARD_BIN:400000}
+      validity-years: 4
+      hmac-key: ${CARD_HMAC_KEY}

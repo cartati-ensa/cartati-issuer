@@ -9,4 +9,7 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     Optional<Card> findByCardToken(String cardToken);
 
     List<Card> findAllByAccount_Id(Long accountId);
+
+    boolean existsByPanHash(String panHash);
+     Optional<Card> findByPanHash(String panHash);
 }
