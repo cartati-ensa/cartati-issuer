@@ -22,11 +22,15 @@ class DeclineCodeMapperTest {
     }
 
     @Test
+    void mapsUnusableCardsToBlockedAndWrongCvvToFraud() {
+        assertThat(mapper.codeFor(AuthorizationRefusalReason.CARD_NOT_FOUND)).contains("CARTE_BLOQUEE");
+        assertThat(mapper.codeFor(AuthorizationRefusalReason.CARD_CANCELLED)).contains("CARTE_BLOQUEE");
+        assertThat(mapper.codeFor(AuthorizationRefusalReason.ACCOUNT_INACTIVE)).contains("CARTE_BLOQUEE");
+        assertThat(mapper.codeFor(AuthorizationRefusalReason.CVV_INVALID)).contains("SUSPICION_FRAUDE");
+    }
+
+    @Test
     void leavesOutcomesWithoutAnAgreedCodeUnmapped() {
-        assertThat(mapper.codeFor(AuthorizationRefusalReason.CARD_NOT_FOUND)).isEmpty();
-        assertThat(mapper.codeFor(AuthorizationRefusalReason.CARD_CANCELLED)).isEmpty();
-        assertThat(mapper.codeFor(AuthorizationRefusalReason.ACCOUNT_INACTIVE)).isEmpty();
-        assertThat(mapper.codeFor(AuthorizationRefusalReason.CVV_INVALID)).isEmpty();
         assertThat(mapper.codeFor(AuthorizationRefusalReason.ACCOUNT_CURRENCY_MISMATCH)).isEmpty();
         assertThat(mapper.codeFor(AuthorizationRefusalReason.CARD_FUNDING_MODEL_UNAVAILABLE)).isEmpty();
     }

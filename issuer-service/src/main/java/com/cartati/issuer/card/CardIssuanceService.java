@@ -8,7 +8,6 @@ import com.cartati.issuer.exception.AccountNotFoundException;
 import com.cartati.issuer.exception.InvalidLimitsException;
 import com.cartati.issuer.exception.UnsupportedCardTypeException;
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -28,7 +27,6 @@ public class CardIssuanceService {
     private final CardRepository cardRepository;
     private final CardHasher cardHasher;
     private final CardIssuanceProperties properties;
-    private final SecureRandom random = new SecureRandom();
 
     public CardIssuanceService(
             AccountRepository accountRepository,
@@ -63,9 +61,10 @@ public class CardIssuanceService {
 
         // 3. Génération des données de la carte
         String pan = generateUniquePan();
-        String cvv = generateCvv();
         String cardToken = UUID.randomUUID().toString();
         YearMonth expiry = YearMonth.now(ZoneOffset.UTC).plusYears(properties.validityYears());
+        // CVV recalculable (jamais stocké) : retourné une seule fois au demandeur
+        String cvv = cardHasher.deriveCvv(pan, expiry.getMonthValue(), expiry.getYear());
 
         // 4. Persistance
         Card card = new Card(
@@ -108,11 +107,8 @@ public class CardIssuanceService {
         throw new IllegalStateException("Impossible de générer un PAN unique");
     }
 
-    private String generateCvv() {
-        return String.format("%03d", random.nextInt(1000));
-    }
-
+    /** Format des contrats A → B et B → C : 6 premiers + 4 derniers chiffres. */
     private static String maskPan(String pan) {
-        return "**** **** **** " + pan.substring(pan.length() - 4);
+        return pan.substring(0, 6) + "*".repeat(pan.length() - 10) + pan.substring(pan.length() - 4);
     }
 }

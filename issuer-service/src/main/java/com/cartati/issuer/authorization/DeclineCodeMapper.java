@@ -19,6 +19,12 @@ public class DeclineCodeMapper {
         codes.put(AuthorizationRefusalReason.OTP_INVALID, "OTP_INVALIDE");
         codes.put(AuthorizationRefusalReason.CONFIRMED_FRAUD, "SUSPICION_FRAUDE");
         codes.put(AuthorizationRefusalReason.INVALID_TOKEN_OR_CRYPTOGRAM, "SUSPICION_FRAUDE");
+        // Carte inconnue, annulée ou compte inactif : la carte n'est pas utilisable → CARTE_BLOQUEE
+        codes.put(AuthorizationRefusalReason.CARD_NOT_FOUND, "CARTE_BLOQUEE");
+        codes.put(AuthorizationRefusalReason.CARD_CANCELLED, "CARTE_BLOQUEE");
+        codes.put(AuthorizationRefusalReason.ACCOUNT_INACTIVE, "CARTE_BLOQUEE");
+        // CVV faux : traité comme une tentative de fraude (aucun code CVV dans CFL-23)
+        codes.put(AuthorizationRefusalReason.CVV_INVALID, "SUSPICION_FRAUDE");
         CONTRACT_LISTED_CODES = Map.copyOf(codes);
     }
 

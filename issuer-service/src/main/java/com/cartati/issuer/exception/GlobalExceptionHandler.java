@@ -1,7 +1,6 @@
 package com.cartati.issuer.exception;
 
 import com.cartati.issuer.authorization.AuthorizationRequestMismatchException;
-import com.cartati.issuer.authorization.CvvVerificationUnavailableException;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
 import com.cartati.issuer.authorization.MissingAuthorizationCvvException;
 import com.cartati.issuer.authorization.UnmappedAuthorizationOutcomeException;
@@ -69,17 +68,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleMissingAuthorizationCvv(MissingAuthorizationCvvException ex) {
         ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
         problem.setProperty("code", "VALIDATION_ERROR");
-        problem.setProperty("timestamp", Instant.now());
-        return problem;
-    }
-
-    @ExceptionHandler(CvvVerificationUnavailableException.class)
-    ProblemDetail handleCvvVerificationUnavailable(CvvVerificationUnavailableException ex) {
-        ProblemDetail problem = problem(
-                HttpStatus.SERVICE_UNAVAILABLE,
-                "Authorization unavailable",
-                "CVV verification is unavailable until an approved verifier is integrated");
-        problem.setProperty("code", "SERVICE_UNAVAILABLE");
         problem.setProperty("timestamp", Instant.now());
         return problem;
     }
