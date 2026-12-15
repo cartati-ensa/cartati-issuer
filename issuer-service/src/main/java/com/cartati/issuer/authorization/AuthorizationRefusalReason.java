@@ -1,0 +1,17 @@
+package com.cartati.issuer.authorization;
+
+public enum AuthorizationRefusalReason {
+    CARD_BLOCKED,
+    CARD_EXPIRED,
+    INSUFFICIENT_FUNDS,
+    LIMIT_EXCEEDED,
+    CARD_NOT_FOUND,
+    CARD_CANCELLED,
+    ACCOUNT_INACTIVE,
+    CVV_INVALID,
+    ACCOUNT_CURRENCY_MISMATCH,
+    OTP_INVALID,
+    CONFIRMED_FRAUD,
+    INVALID_TOKEN_OR_CRYPTOGRAM,
+    CARD_FUNDING_MODEL_UNAVAILABLE
+}

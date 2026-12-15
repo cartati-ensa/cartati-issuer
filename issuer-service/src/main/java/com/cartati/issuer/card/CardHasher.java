@@ -8,9 +8,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 
 /**
- * Empreintes à clé (HMAC-SHA256) du PAN et du CVV.
- * Une empreinte simple (SHA-256) d'un CVV à 3 chiffres se retrouve en 1000 essais ; avec une clé secrète,
- * impossible de la recalculer sans connaître la clé.
+ * Empreinte à clé (HMAC-SHA256) du PAN pour sa recherche sans stockage du numéro.
  */
 @Component
 public class CardHasher {
@@ -26,11 +24,6 @@ public class CardHasher {
     /** Empreinte du PAN : sert de clé de recherche (CFL-47) sans stocker le numéro. */
     public String hashPan(String pan) {
         return hmac(pan);
-    }
-
-    /** Empreinte du CVV, liée à la carte (deux cartes avec le même CVV ont des empreintes différentes). */
-    public String hashCvv(String cardToken, String cvv) {
-        return hmac(cardToken + ":" + cvv);
     }
 
     private String hmac(String data) {
