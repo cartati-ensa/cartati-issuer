@@ -56,11 +56,6 @@ public class Card {
     @Column(name = "pan_hash", length = 64)
     private String panHash;
 
-    /** HMAC-SHA256 du CVV (clé secrète). */
-    @Size(max = 64)
-    @Column(name = "cvv_hash", length = 64)
-    private String cvvHash;
-
     @DecimalMin("0.01")
     @Digits(integer = 17, fraction = 2)
     @Column(name = "daily_limit", precision = 19, scale = 2)
@@ -164,14 +159,6 @@ public class Card {
 
     public void setPanHash(String panHash) {
         this.panHash = panHash;
-    }
-
-    public String getCvvHash() {
-        return cvvHash;
-    }
-
-    public void setCvvHash(String cvvHash) {
-        this.cvvHash = cvvHash;
     }
 
     public BigDecimal getDailyLimit() {

@@ -1,5 +1,6 @@
 package com.cartati.issuer.card;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -16,11 +17,16 @@ import com.cartati.issuer.exception.UnsupportedCardTypeException;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 
 @SpringBootTest
 @Transactional // chaque test est annulé à la fin : la base reste propre
@@ -34,6 +40,8 @@ class CardIssuanceServiceTest {
     private CardRepository cardRepository;
     @Autowired
     private CardHasher cardHasher;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Account activeAccount;
 
@@ -65,16 +73,41 @@ class CardIssuanceServiceTest {
     }
 
     @Test
-    void issueCard_neStockeJamaisPanNiCvvEnClair() {
+    void issueCard_neStockePasLeCvvEtNeStockePasLePanEnClair() {
         IssuedCardResponse response = service.issueCard(debitRequest());
         Card saved = cardRepository.findByCardToken(response.cardToken()).orElseThrow();
 
-        assertNotEquals(response.cvv(), saved.getCvvHash());
-        assertEquals(64, saved.getCvvHash().length());
         assertNotEquals(response.pan(), saved.getPanHash());
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*)
+                        FROM INFORMATION_SCHEMA.COLUMNS
+                        WHERE TABLE_NAME = 'CARDS' AND COLUMN_NAME = 'CVV_HASH'
+                        """,
+                        Integer.class));
         assertFalse(saved.getMaskedPan().contains(response.pan()));
         assertTrue(saved.getMaskedPan().endsWith(response.pan().substring(12)));
         assertTrue(saved.getMaskedPan().startsWith("****"));
+    }
+
+    @Test
+    void issueCard_neJournaliseNiPanNiCvv() {
+        Logger logger = (Logger) LoggerFactory.getLogger(CardIssuanceService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service.issueCard(debitRequest());
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+
+        assertThat(appender.list).hasSize(1);
+        assertThat(appender.list.getFirst().getFormattedMessage())
+                .matches("Carte émise : cardToken=[0-9a-f-]+ maskedPan=\\*{4} \\*{4} \\*{4} [0-9]{4} accountId=[0-9]+");
     }
 
     @Test

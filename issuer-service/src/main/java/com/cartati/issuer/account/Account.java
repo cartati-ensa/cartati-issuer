@@ -20,8 +20,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import org.hibernate.annotations.Check;
 
 @Entity
+@Check(constraints = "balance >= 0 AND reserved_balance >= 0 AND reserved_balance <= balance")
 @Table(
         name = "accounts",
         uniqueConstraints = @UniqueConstraint(name = "uk_account_account_number", columnNames = "account_number"))

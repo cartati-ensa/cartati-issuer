@@ -1,7 +1,15 @@
 package com.cartati.issuer.exception;
 
+import com.cartati.issuer.authorization.AuthorizationRequestMismatchException;
+import com.cartati.issuer.authorization.CvvVerificationUnavailableException;
+import com.cartati.issuer.authorization.IdempotencyConflictException;
+import com.cartati.issuer.authorization.MissingAuthorizationCvvException;
+import com.cartati.issuer.authorization.UnmappedAuthorizationOutcomeException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -16,6 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /** Traduit les exceptions métier en réponses HTTP (format RFC 7807 « problem details »). */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail handleAccountNotFound(AccountNotFoundException ex) {
@@ -37,6 +47,59 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Type de carte non supporté", ex.getMessage());
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
+        ProblemDetail problem = problem(
+                HttpStatus.CONFLICT, "Idempotency conflict", "transactionId was already used with a different payload");
+        problem.setProperty("code", "IDEMPOTENCY_CONFLICT");
+        problem.setProperty("transactionId", ex.getTransactionId());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(AuthorizationRequestMismatchException.class)
+    ProblemDetail handleAuthorizationRequestMismatch(AuthorizationRequestMismatchException ex) {
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(MissingAuthorizationCvvException.class)
+    ProblemDetail handleMissingAuthorizationCvv(MissingAuthorizationCvvException ex) {
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(CvvVerificationUnavailableException.class)
+    ProblemDetail handleCvvVerificationUnavailable(CvvVerificationUnavailableException ex) {
+        ProblemDetail problem = problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Authorization unavailable",
+                "CVV verification is unavailable until an approved verifier is integrated");
+        problem.setProperty("code", "SERVICE_UNAVAILABLE");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(UnmappedAuthorizationOutcomeException.class)
+    ProblemDetail handleUnmappedAuthorizationOutcome(UnmappedAuthorizationOutcomeException ex) {
+        log.error(
+                "Authorization outcome has no agreed refusal-code mapping: transactionId={} reason={}",
+                ex.getTransactionId(),
+                ex.getReason());
+        ProblemDetail problem = problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Authorization outcome unavailable",
+                "No agreed refusal code exists for this business outcome; authorization was not completed");
+        problem.setProperty("code", "SERVICE_UNAVAILABLE");
+        problem.setProperty("transactionId", ex.getTransactionId());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
     /** Validation du corps : on liste champ -> message, sans jamais renvoyer la valeur refusée  */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -46,6 +109,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Validation échouée", "Requête invalide");
         problem.setProperty("errors", errors);
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty("timestamp", Instant.now());
         return handleExceptionInternal(ex, problem, headers, HttpStatus.BAD_REQUEST, request);
     }
 

@@ -23,3 +23,5 @@ cartati:
       bin: "400000"
       validity-years: 4
       hmac-key: "test-only-hmac-key-0123456789abcdef"
+    authorization:
+      fingerprint-key: "test-only-authorization-fingerprint-key"

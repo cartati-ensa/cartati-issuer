@@ -77,7 +77,6 @@ public class CardIssuanceService {
                 request.cardType(),
                 account);
         card.setPanHash(cardHasher.hashPan(pan));
-        card.setCvvHash(cardHasher.hashCvv(cardToken, cvv));
         card.setDailyLimit(dailyLimit);
         card.setMonthlyLimit(monthlyLimit);
         cardRepository.save(card);

@@ -6,7 +6,7 @@ Projet SOA CARTATI · Jira : clé **CFL** · board « CFL – Équipe C (Émette
 ## Modules
 | Dossier | Port | Rôle |
 |---------|------|------|
-| `issuer-service/` | 8085 | Comptes, cartes, autorisation, OTP, reversal, capture, réconciliation |
+| `issuer-service/` | 8085 | Comptes, cartes et autorisation. OTP, lookup de transaction, reversal, capture, remboursement et réconciliation restent des suivis hors CFL-47. |
 | `cardholder-front/` | 4201 | Angular (+ Ionic) : application porteur |
 | `contracts/` | — | Contrat B→C + statuts/codes communs (propriété de C) |
 | `contract-tests/` | — | Tests de contrat (CFL-25) |
@@ -26,3 +26,11 @@ Eureka (dépôt `cartati-acquirer/socle`) doit tourner sur 8761.
 - Branche : `feature/CFL-xx-description` · commit : `CFL-xx message` · PR : `CFL-xx titre`
 - Pas de push sur `main` : PR + 1 approbation d'un autre membre
 - Aucun secret dans Git (`.env` est ignoré)
+
+## CFL-47 — portée et suivis
+- Conformément à la décision approuvée, aucune requête d'autorisation contenant un CVV n'est prise en charge tant qu'un vérificateur approuvé n'est pas intégré. Elle échoue en HTTP 503 avant empreinte, persistance ou réservation; les demandes ECOMMERCE sont donc indisponibles pour l'instant, car CFL-22 y exige un CVV. Le CVV généré à l'émission est retourné une fois au demandeur, mais n'est jamais persisté ni journalisé.
+- L'idempotence s'applique aux requêtes prises en charge sans CVV : même `transactionId` et même payload rejouent la réponse enregistrée; un payload différent produit HTTP 409. L'empreinte HMAC persistée utilise une clé dédiée et ne contient aucun champ CVV. Les anciennes empreintes ont été supprimées par `V1__remove_cvv_derived_data.sql`; un enregistrement historique sans empreinte retourne un conflit plutôt que de rejouer aveuglément une réservation.
+- Les données de carte stockent le PAN masqué et une empreinte HMAC à clé du PAN pour la recherche, jamais le PAN en clair. Ni le PAN en clair, ni le CVV, ni aucune donnée dérivée du CVV ne sont journalisés.
+- Les limites nulles sont illimitées; les autorisations approuvées sont comptées par jour/mois calendaires UTC et les refus ne le sont pas. La libération/réconciliation des réservations et limites après reversal, capture partielle et remboursement relève des opérations de cycle de vie, hors CFL-47.
+- OTP et règles spécifiques aux cartes virtuelles ne sont pas implémentés. Aucune vérification ni challenge OTP n'est effectué et la réponse indique actuellement `otpRequired=false`; cette réponse respecte la portée approuvée, mais ne doit pas être interprétée comme une vérification OTP. Les suivis de vérification CVV/ECOMMERCE, OTP, règles de carte virtuelle, funding CREDIT/PREPAID, lookup d'état, reversal, capture, remboursement et réconciliation nécessitent des tickets dédiés; aucun identifiant de ticket de suivi n'a été communiqué. Les cartes PREPAID sont refusées à l'émission et les cartes CREDIT/PREPAID échouent fermées à l'autorisation, faute de modèle de financement pris en charge.
+- Carte inconnue/annulée, compte inactif et devise incompatible restent sans code de refus CFL-23 convenu; ces cas échouent en RFC 7807 `SERVICE_UNAVAILABLE` sans réservation. Un CVV invalide n'est pas vérifié car les requêtes contenant un CVV sont rejetées avant traitement.

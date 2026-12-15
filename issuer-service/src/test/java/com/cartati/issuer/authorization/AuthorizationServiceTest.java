@@ -1,0 +1,556 @@
+package com.cartati.issuer.authorization;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.cartati.issuer.account.Account;
+import com.cartati.issuer.account.AccountRepository;
+import com.cartati.issuer.account.AccountStatus;
+import com.cartati.issuer.card.Card;
+import com.cartati.issuer.card.CardHasher;
+import com.cartati.issuer.card.CardRepository;
+import com.cartati.issuer.card.CardStatus;
+import com.cartati.issuer.card.CardType;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AuthorizationServiceTest {
+
+    private static final String PAN = "4000001234567890";
+    private static final String CVV = "123";
+    private static final String ACCOUNT_NUMBER = "ACC-AUTH-TEST";
+
+    @Autowired
+    private AuthorizationService authorizationService;
+
+    @Autowired
+    private AuthorizationRecordRepository authorizationRecordRepository;
+
+    @Autowired
+    private AccountRepository accountRepository;
+
+    @Autowired
+    private CardRepository cardRepository;
+
+    @Autowired
+    private CardHasher cardHasher;
+
+    @Autowired
+    private AuthorizationRequestFingerprinter fingerprinter;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private Account account;
+    private Card card;
+
+    @BeforeEach
+    void setUp() {
+        authorizationRecordRepository.deleteAllInBatch();
+        cardRepository.deleteAllInBatch();
+        accountRepository.deleteAllInBatch();
+
+        account = accountRepository.saveAndFlush(new Account(
+                ACCOUNT_NUMBER,
+                "Authorization Test",
+                new BigDecimal("100.00"),
+                BigDecimal.ZERO,
+                "MAD",
+                AccountStatus.ACTIVE));
+
+        String cardToken = UUID.randomUUID().toString();
+        YearMonth expiry = YearMonth.now(ZoneOffset.UTC).plusYears(2);
+        card = new Card(
+                cardToken,
+                "**** **** **** 7890",
+                expiry.getMonthValue(),
+                expiry.getYear(),
+                CardStatus.ACTIVE,
+                CardType.DEBIT,
+                account);
+        card.setPanHash(cardHasher.hashPan(PAN));
+        card.setDailyLimit(new BigDecimal("500.00"));
+        card.setMonthlyLimit(new BigDecimal("3000.00"));
+        card = cardRepository.saveAndFlush(card);
+    }
+
+    @Test
+    void authorizesAndReservesFundsWithoutReducingBalance() {
+        UUID transactionId = UUID.randomUUID();
+        AuthorizationResponse response = authorizationService.authorize(request(transactionId, 7_000L));
+
+        assertThat(response.status()).isEqualTo("AUTORISEE");
+        assertThat(response.authorizationCode()).matches("[A-Z0-9]{6}");
+        assertThat(response.authorizedAmountCents()).isEqualTo(7_000L);
+        assertThat(response.maskedPan()).isEqualTo(card.getMaskedPan());
+
+        Account reloaded = accountRepository.findById(account.getId()).orElseThrow();
+        assertThat(reloaded.getBalance()).isEqualByComparingTo("100.00");
+        assertThat(reloaded.getReservedBalance()).isEqualByComparingTo("70.00");
+        assertThat(reloaded.getBalance().subtract(reloaded.getReservedBalance())).isEqualByComparingTo("30.00");
+        assertThat(authorizationRecordRepository.findByTransactionId(transactionId).orElseThrow()
+                        .getRequestFingerprint())
+                .doesNotContain(PAN, CVV);
+    }
+
+    @Test
+    void returnsOriginalResultForRepeatedTransactionIdWithoutReservingAgain() {
+        UUID transactionId = UUID.randomUUID();
+        AuthorizationRequest request = request(transactionId, 7_000L);
+
+        AuthorizationResponse first = authorizationService.authorize(request);
+        AuthorizationResponse retry = authorizationService.authorize(request);
+
+        assertThat(retry).isEqualTo(first);
+        assertThat(authorizationRecordRepository.count()).isEqualTo(1);
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("70.00");
+    }
+
+    @Test
+    void rejectsTransactionIdReusedWithDifferentPayload() throws Exception {
+        UUID transactionId = UUID.randomUUID();
+        AuthorizationRequest original = request(transactionId, 7_000L);
+        authorizationService.authorize(original);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", transactionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request(transactionId, 6_000L))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"))
+                .andExpect(jsonPath("$.transactionId").value(transactionId.toString()));
+
+        assertThat(authorizationRecordRepository.count()).isEqualTo(1);
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("70.00");
+    }
+
+    @Test
+    void doesNotReplayLegacyRecordWhoseSensitiveFingerprintWasPurged() throws Exception {
+        UUID transactionId = UUID.randomUUID();
+        account.setReservedBalance(new BigDecimal("70.00"));
+        accountRepository.saveAndFlush(account);
+        AuthorizationRecord legacyRecord = new AuthorizationRecord(
+                transactionId,
+                null,
+                new BigDecimal("70.00"),
+                "MAD",
+                Instant.now(),
+                Instant.now(),
+                card.getMaskedPan());
+        legacyRecord.completeApproval("A1B2C3", card);
+        authorizationRecordRepository.saveAndFlush(legacyRecord);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", transactionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request(transactionId, 7_000L))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+
+        assertThat(authorizationRecordRepository.count()).isEqualTo(1);
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("70.00");
+    }
+
+    @Test
+    void failsClosedForCvvBearingRequestWithoutPersistingRequestOrReservingFunds() throws Exception {
+        AuthorizationRequest request = new AuthorizationRequest(
+                UUID.randomUUID(),
+                PAN,
+                card.getExpiryMonth(),
+                card.getExpiryYear(),
+                CVV,
+                7_000L,
+                "MAD",
+                AuthorizationChannel.ECOMMERCE,
+                "M-TEST",
+                "MA",
+                Instant.now());
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(authorizationRecordRepository.count()).isZero();
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+        assertThat(request.toString()).doesNotContain(PAN, CVV);
+        assertThatThrownBy(() -> fingerprinter.fingerprint(request))
+                .isInstanceOf(CvvVerificationUnavailableException.class);
+    }
+
+    @Test
+    void failsClosedForCvvBearingPosRequestWithoutPersistingOrReservingFunds() throws Exception {
+        AuthorizationRequest request = new AuthorizationRequest(
+                UUID.randomUUID(),
+                PAN,
+                card.getExpiryMonth(),
+                card.getExpiryYear(),
+                CVV,
+                7_000L,
+                "MAD",
+                AuthorizationChannel.POS,
+                "M-TEST",
+                "MA",
+                Instant.now());
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(authorizationRecordRepository.count()).isZero();
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void dailyLimitCountsCumulativeAuthorizedAmountsWithinUtcDay() {
+        card.setDailyLimit(new BigDecimal("100.00"));
+        cardRepository.saveAndFlush(card);
+        saveAuthorizedRecord(new BigDecimal("40.00"), Instant.now());
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("PLAFOND_DEPASSE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refusedAuthorizationsDoNotCountTowardDailyLimit() {
+        card.setDailyLimit(new BigDecimal("50.00"));
+        cardRepository.saveAndFlush(card);
+        saveRefusedRecord(new BigDecimal("40.00"), Instant.now());
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 5_000L));
+
+        assertThat(response.status()).isEqualTo("AUTORISEE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void dailyLimitExcludesAuthorizationImmediatelyBeforeUtcDayBoundary() {
+        card.setDailyLimit(new BigDecimal("50.00"));
+        cardRepository.saveAndFlush(card);
+        Instant startOfToday = java.time.LocalDate.now(ZoneOffset.UTC)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant();
+        saveAuthorizedRecord(new BigDecimal("40.00"), startOfToday.minus(1, ChronoUnit.MICROS));
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 5_000L));
+
+        assertThat(response.status()).isEqualTo("AUTORISEE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void monthlyLimitExcludesAuthorizationImmediatelyBeforeUtcMonthBoundary() {
+        card.setMonthlyLimit(new BigDecimal("50.00"));
+        cardRepository.saveAndFlush(card);
+        Instant startOfMonth = YearMonth.now(ZoneOffset.UTC)
+                .atDay(1)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant();
+        saveAuthorizedRecord(new BigDecimal("40.00"), startOfMonth.minus(1, ChronoUnit.MICROS));
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 5_000L));
+
+        assertThat(response.status()).isEqualTo("AUTORISEE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void monthlyLimitCountsCumulativeAuthorizedAmountsAndNullLimitsAreUnlimited() {
+        card.setMonthlyLimit(new BigDecimal("100.00"));
+        cardRepository.saveAndFlush(card);
+        saveAuthorizedRecord(new BigDecimal("40.00"), Instant.now());
+
+        AuthorizationResponse limited = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+        assertThat(limited.declineCode()).isEqualTo("PLAFOND_DEPASSE");
+
+        card.setDailyLimit(null);
+        card.setMonthlyLimit(null);
+        cardRepository.saveAndFlush(card);
+        AuthorizationResponse unlimited = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(unlimited.status()).isEqualTo("AUTORISEE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("70.00");
+    }
+
+    @Test
+    void returnsExplicitTechnicalErrorForBusinessOutcomesWithoutApprovedCodes() throws Exception {
+        cardRepository.delete(card);
+        AuthorizationRequest unknownCard = request(UUID.randomUUID(), 7_000L);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", unknownCard.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(unknownCard)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value(
+                        "No agreed refusal code exists for this business outcome; authorization was not completed"));
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void returnsExplicitTechnicalErrorForCancelledCardWithoutReservingFunds() throws Exception {
+        card.setStatus(CardStatus.CANCELLED);
+        cardRepository.saveAndFlush(card);
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void returnsExplicitTechnicalErrorForInactiveAccountWithoutReservingFunds() throws Exception {
+        account.setStatus(AccountStatus.BLOCKED);
+        accountRepository.saveAndFlush(account);
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void returnsExplicitTechnicalErrorForCurrencyMismatchWithoutReservingFunds() throws Exception {
+        account.setCurrency("USD");
+        accountRepository.saveAndFlush(account);
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void doesNotUseDebitAccountBalanceForNonDebitCardTypes() throws Exception {
+        card.setCardType(CardType.PREPAID);
+        cardRepository.saveAndFlush(card);
+        assertFundingModelUnavailable();
+
+        card.setCardType(CardType.CREDIT);
+        cardRepository.saveAndFlush(card);
+        assertFundingModelUnavailable();
+    }
+
+    private void assertFundingModelUnavailable() throws Exception {
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refusesBlockedCardWithoutReservingFunds() {
+        card.setStatus(CardStatus.BLOCKED);
+        cardRepository.saveAndFlush(card);
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("CARTE_BLOQUEE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refusesExpiredCardWithoutReservingFunds() {
+        card.setExpiryMonth(1);
+        card.setExpiryYear(2020);
+        cardRepository.saveAndFlush(card);
+
+        AuthorizationResponse response = authorizationService.authorize(request(
+                UUID.randomUUID(),
+                7_000L,
+                1,
+                2020));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("CARTE_EXPIREE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refusesInsufficientAvailableFundsWithoutReserving() {
+        account.setReservedBalance(new BigDecimal("40.00"));
+        accountRepository.saveAndFlush(account);
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("SOLDE_INSUFFISANT");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void refusesWhenDailyLimitWouldBeExceeded() {
+        card.setDailyLimit(new BigDecimal("50.00"));
+        cardRepository.saveAndFlush(card);
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("PLAFOND_DEPASSE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void refusesWhenMonthlyLimitWouldBeExceeded() {
+        card.setMonthlyLimit(new BigDecimal("50.00"));
+        cardRepository.saveAndFlush(card);
+
+        AuthorizationResponse response = authorizationService.authorize(request(UUID.randomUUID(), 7_000L));
+
+        assertThat(response.status()).isEqualTo("REFUSEE");
+        assertThat(response.declineCode()).isEqualTo("PLAFOND_DEPASSE");
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void rejectsBodyAndHeaderTransactionIdMismatch() throws Exception {
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void rejectsInvalidAmountAtRequestValidation() throws Exception {
+        UUID transactionId = UUID.randomUUID();
+        String body = """
+                {"transactionId":"%s","pan":"%s","expiryMonth":9,"expiryYear":2028,
+                 "amountCents":0,"currency":"MAD","channel":"POS","merchantId":"M-1",
+                 "requestedAt":"%s"}
+                """.formatted(transactionId, PAN, Instant.now());
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", transactionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        assertThat(authorizationRecordRepository.count()).isZero();
+    }
+
+    private AuthorizationRequest request(UUID transactionId, long amountCents) {
+        return request(transactionId, amountCents, card.getExpiryMonth(), card.getExpiryYear());
+    }
+
+    private AuthorizationRequest request(UUID transactionId, long amountCents, int month, int year) {
+        return new AuthorizationRequest(
+                transactionId,
+                PAN,
+                month,
+                year,
+                null,
+                amountCents,
+                "MAD",
+                AuthorizationChannel.POS,
+                "M-TEST",
+                "MA",
+                Instant.now());
+    }
+
+    private void saveAuthorizedRecord(BigDecimal amount, Instant respondedAt) {
+        AuthorizationRecord record = new AuthorizationRecord(
+                UUID.randomUUID(),
+                "safe-test-fingerprint",
+                amount,
+                "MAD",
+                respondedAt,
+                respondedAt,
+                card.getMaskedPan());
+        record.completeApproval("A1B2C3", card);
+        authorizationRecordRepository.saveAndFlush(record);
+    }
+
+    private void saveRefusedRecord(BigDecimal amount, Instant respondedAt) {
+        AuthorizationRecord record = new AuthorizationRecord(
+                UUID.randomUUID(),
+                "safe-test-fingerprint",
+                amount,
+                "MAD",
+                respondedAt,
+                respondedAt,
+                card.getMaskedPan());
+        record.completeRefusal("CARTE_BLOQUEE", "Card is blocked", card);
+        authorizationRecordRepository.saveAndFlush(record);
+    }
+
+    private String json(AuthorizationRequest request) throws Exception {
+        return objectMapper.writeValueAsString(request);
+    }
+}
