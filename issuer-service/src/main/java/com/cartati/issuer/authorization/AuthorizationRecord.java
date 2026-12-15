@@ -104,7 +104,9 @@ public class AuthorizationRecord {
         this.declineCode = declineCode;
         this.message = message;
         this.card = card;
-        maskedPan = card.getMaskedPan();
+        if (card != null) {
+            maskedPan = card.getMaskedPan();
+        }
     }
 
     public void setMaskedPan(String maskedPan) {

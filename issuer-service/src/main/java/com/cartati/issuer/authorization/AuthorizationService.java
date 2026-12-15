@@ -32,9 +32,6 @@ public class AuthorizationService {
         if (request.channel() == AuthorizationChannel.ECOMMERCE && request.cvv() == null) {
             throw new MissingAuthorizationCvvException();
         }
-        if (request.cvv() != null) {
-            throw new CvvVerificationUnavailableException();
-        }
 
         String fingerprint = fingerprinter.fingerprint(request);
         try {

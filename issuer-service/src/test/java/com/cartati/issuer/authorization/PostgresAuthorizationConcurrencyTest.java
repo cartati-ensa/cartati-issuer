@@ -97,7 +97,7 @@ class PostgresAuthorizationConcurrencyTest {
         YearMonth expiry = YearMonth.now(ZoneOffset.UTC).plusYears(2);
         card = new Card(
                 cardToken,
-                "**** **** **** 7890",
+                "400000******7890",
                 expiry.getMonthValue(),
                 expiry.getYear(),
                 CardStatus.ACTIVE,

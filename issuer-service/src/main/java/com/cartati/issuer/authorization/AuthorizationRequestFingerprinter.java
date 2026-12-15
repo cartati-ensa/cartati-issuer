@@ -23,10 +23,7 @@ public class AuthorizationRequestFingerprinter {
     }
 
     public String fingerprint(AuthorizationRequest request) {
-        if (request.cvv() != null) {
-            throw new CvvVerificationUnavailableException();
-        }
-
+        // Le CVV n'entre jamais dans l'empreinte persistée (aucune donnée dérivée du CVV en base)
         StringBuilder canonical = new StringBuilder();
         append(canonical, request.transactionId().toString());
         append(canonical, request.pan());
