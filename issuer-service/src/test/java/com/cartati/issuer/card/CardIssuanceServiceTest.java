@@ -89,7 +89,18 @@ class CardIssuanceServiceTest {
                         Integer.class));
         assertFalse(saved.getMaskedPan().contains(response.pan()));
         assertTrue(saved.getMaskedPan().endsWith(response.pan().substring(12)));
-        assertTrue(saved.getMaskedPan().startsWith("****"));
+        assertEquals(response.pan().substring(0, 6) + "******" + response.pan().substring(12),
+                saved.getMaskedPan());
+    }
+
+    @Test
+    void issueCard_cvvRecalculableALAutorisation() {
+        IssuedCardResponse response = service.issueCard(debitRequest());
+
+        assertEquals(cardHasher.deriveCvv(response.pan(), response.expiryMonth(), response.expiryYear()),
+                response.cvv());
+        assertTrue(cardHasher.cvvMatches(response.pan(), response.expiryMonth(), response.expiryYear(),
+                response.cvv()));
     }
 
     @Test
@@ -107,7 +118,7 @@ class CardIssuanceServiceTest {
 
         assertThat(appender.list).hasSize(1);
         assertThat(appender.list.getFirst().getFormattedMessage())
-                .matches("Carte émise : cardToken=[0-9a-f-]+ maskedPan=\\*{4} \\*{4} \\*{4} [0-9]{4} accountId=[0-9]+");
+                .matches("Carte émise : cardToken=[0-9a-f-]+ maskedPan=[0-9]{6}\\*{6}[0-9]{4} accountId=[0-9]+");
     }
 
     @Test

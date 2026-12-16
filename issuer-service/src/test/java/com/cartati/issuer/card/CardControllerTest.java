@@ -1,7 +1,7 @@
 package com.cartati.issuer.card;
 
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,7 +47,7 @@ class CardControllerTest {
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$.pan").isString())
                 .andExpect(jsonPath("$.cvv").isString())
-                .andExpect(jsonPath("$.maskedPan").value(startsWith("****")))
+                .andExpect(jsonPath("$.maskedPan").value(matchesPattern("^400000\\*{6}\\d{4}$")))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.dailyLimitCents").value(50000));
     }

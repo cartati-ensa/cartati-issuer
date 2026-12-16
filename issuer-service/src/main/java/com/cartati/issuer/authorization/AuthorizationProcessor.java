@@ -81,7 +81,7 @@ public class AuthorizationProcessor {
         Optional<Card> cardResult = cardRepository.findByPanHashForUpdate(
                 cardHasher.hashPan(request.pan()));
         if (cardResult.isEmpty()) {
-            throw unmapped(request.transactionId(), AuthorizationRefusalReason.CARD_NOT_FOUND);
+            return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_NOT_FOUND, null);
         }
 
         Card card = cardResult.orElseThrow();
@@ -90,19 +90,24 @@ public class AuthorizationProcessor {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_BLOCKED, card);
         }
         if (card.getStatus() == CardStatus.CANCELLED) {
-            throw unmapped(request.transactionId(), AuthorizationRefusalReason.CARD_CANCELLED);
+            return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_CANCELLED, card);
         }
         if (card.getStatus() == CardStatus.EXPIRED || isExpiredOrMismatched(card, request)) {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_EXPIRED, card);
         }
+        // CVV : obligatoire en ECOMMERCE (vérifié dans AuthorizationService), vérifié s'il est fourni en POS
+        if (request.cvv() != null && !cardHasher.cvvMatches(
+                request.pan(), card.getExpiryMonth(), card.getExpiryYear(), request.cvv())) {
+            return refuse(record, request.transactionId(), AuthorizationRefusalReason.CVV_INVALID, card);
+        }
         if (card.getCardType() != CardType.DEBIT) {
             throw unmapped(request.transactionId(), AuthorizationRefusalReason.CARD_FUNDING_MODEL_UNAVAILABLE);
         }
-        Account account = accountRepository.findByIdForUpdate(card.getAccount().getId())
-                .orElseThrow(() -> unmapped(request.transactionId(), AuthorizationRefusalReason.ACCOUNT_INACTIVE));
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw unmapped(request.transactionId(), AuthorizationRefusalReason.ACCOUNT_INACTIVE);
+        Optional<Account> accountResult = accountRepository.findByIdForUpdate(card.getAccount().getId());
+        if (accountResult.isEmpty() || accountResult.get().getStatus() != AccountStatus.ACTIVE) {
+            return refuse(record, request.transactionId(), AuthorizationRefusalReason.ACCOUNT_INACTIVE, card);
         }
+        Account account = accountResult.get();
         if (!account.getCurrency().equals(request.currency())) {
             throw unmapped(request.transactionId(), AuthorizationRefusalReason.ACCOUNT_CURRENCY_MISMATCH);
         }
@@ -186,6 +191,10 @@ public class AuthorizationProcessor {
     private static String refusalMessage(AuthorizationRefusalReason reason) {
         return switch (reason) {
             case CARD_BLOCKED -> "Card is blocked";
+            case CARD_NOT_FOUND -> "Unknown card";
+            case CARD_CANCELLED -> "Card is cancelled";
+            case ACCOUNT_INACTIVE -> "Account is not active";
+            case CVV_INVALID -> "Card verification failed";
             case CARD_EXPIRED -> "Card is expired";
             case INSUFFICIENT_FUNDS -> "Insufficient available funds";
             case LIMIT_EXCEEDED -> "Card payment limit exceeded";
@@ -194,6 +203,6 @@ public class AuthorizationProcessor {
     }
 
     private static String maskPan(String pan) {
-        return "**** **** **** " + pan.substring(pan.length() - 4);
+        return pan.substring(0, 6) + "*".repeat(pan.length() - 10) + pan.substring(pan.length() - 4);
     }
 }

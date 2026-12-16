@@ -1,7 +1,6 @@
 package com.cartati.issuer.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -97,7 +96,7 @@ class AuthorizationServiceTest {
         YearMonth expiry = YearMonth.now(ZoneOffset.UTC).plusYears(2);
         card = new Card(
                 cardToken,
-                "**** **** **** 7890",
+                "400000******7890",
                 expiry.getMonthValue(),
                 expiry.getYear(),
                 CardStatus.ACTIVE,
@@ -190,60 +189,85 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void failsClosedForCvvBearingRequestWithoutPersistingRequestOrReservingFunds() throws Exception {
-        AuthorizationRequest request = new AuthorizationRequest(
-                UUID.randomUUID(),
-                PAN,
-                card.getExpiryMonth(),
-                card.getExpiryYear(),
-                CVV,
-                7_000L,
-                "MAD",
-                AuthorizationChannel.ECOMMERCE,
-                "M-TEST",
-                "MA",
-                Instant.now());
+    void authorizesEcommerceRequestWithValidCvvWithoutPersistingCvv() throws Exception {
+        String validCvv = cardHasher.deriveCvv(PAN, card.getExpiryMonth(), card.getExpiryYear());
+        AuthorizationRequest request = cvvRequest(AuthorizationChannel.ECOMMERCE, validCvv);
 
         mockMvc.perform(post("/api/v1/authorizations")
                         .header("X-Transaction-Id", request.transactionId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"));
 
-        assertThat(authorizationRecordRepository.count()).isZero();
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
-                .isEqualByComparingTo("0.00");
-        assertThat(request.toString()).doesNotContain(PAN, CVV);
-        assertThatThrownBy(() -> fingerprinter.fingerprint(request))
-                .isInstanceOf(CvvVerificationUnavailableException.class);
+                .isEqualByComparingTo("70.00");
+        assertThat(request.toString()).doesNotContain(PAN, validCvv);
+        assertThat(fingerprinter.fingerprint(request))
+                .isEqualTo(fingerprinter.fingerprint(cvvRequest(request.transactionId(), AuthorizationChannel.ECOMMERCE,
+                        null, request.requestedAt())));
     }
 
     @Test
-    void failsClosedForCvvBearingPosRequestWithoutPersistingOrReservingFunds() throws Exception {
-        AuthorizationRequest request = new AuthorizationRequest(
-                UUID.randomUUID(),
-                PAN,
-                card.getExpiryMonth(),
-                card.getExpiryYear(),
-                CVV,
-                7_000L,
-                "MAD",
-                AuthorizationChannel.POS,
-                "M-TEST",
-                "MA",
-                Instant.now());
+    void refusesWrongCvvAsSuspectedFraudWithoutReservingFunds() throws Exception {
+        String validCvv = cardHasher.deriveCvv(PAN, card.getExpiryMonth(), card.getExpiryYear());
+        String wrongCvv = String.format("%03d", (Integer.parseInt(validCvv) + 1) % 1000);
+        AuthorizationRequest request = cvvRequest(AuthorizationChannel.ECOMMERCE, wrongCvv);
 
         mockMvc.perform(post("/api/v1/authorizations")
                         .header("X-Transaction-Id", request.transactionId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.declineCode").value("SUSPICION_FRAUDE"));
 
-        assertThat(authorizationRecordRepository.count()).isZero();
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void verifiesCvvWhenProvidedOnPos() {
+        String validCvv = cardHasher.deriveCvv(PAN, card.getExpiryMonth(), card.getExpiryYear());
+
+        AuthorizationResponse response = authorizationService.authorize(
+                cvvRequest(AuthorizationChannel.POS, validCvv));
+
+        assertThat(response.status()).isEqualTo("AUTORISEE");
+    }
+
+    @Test
+    void rejectsEcommerceRequestWithoutCvv() throws Exception {
+        AuthorizationRequest request = cvvRequest(AuthorizationChannel.ECOMMERCE, null);
+
+        mockMvc.perform(post("/api/v1/authorizations")
+                        .header("X-Transaction-Id", request.transactionId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(request)))
+                .andExpect(status().is4xxClientError());
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+    }
+
+    private AuthorizationRequest cvvRequest(AuthorizationChannel channel, String cvv) {
+        return cvvRequest(UUID.randomUUID(), channel, cvv, Instant.now());
+    }
+
+    private AuthorizationRequest cvvRequest(UUID transactionId, AuthorizationChannel channel, String cvv,
+                                            Instant requestedAt) {
+        return new AuthorizationRequest(
+                transactionId,
+                PAN,
+                card.getExpiryMonth(),
+                card.getExpiryYear(),
+                cvv,
+                7_000L,
+                "MAD",
+                channel,
+                "M-TEST",
+                "MA",
+                requestedAt);
     }
 
     @Test
@@ -326,25 +350,24 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void returnsExplicitTechnicalErrorForBusinessOutcomesWithoutApprovedCodes() throws Exception {
+    void refusesUnknownCardAsBlockedWithoutReservingFunds() throws Exception {
         cardRepository.delete(card);
-        AuthorizationRequest unknownCard = request(UUID.randomUUID(), 7_000L);
+        AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
 
         mockMvc.perform(post("/api/v1/authorizations")
-                        .header("X-Transaction-Id", unknownCard.transactionId())
+                        .header("X-Transaction-Id", request.transactionId())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(json(unknownCard)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
-                .andExpect(jsonPath("$.detail").value(
-                        "No agreed refusal code exists for this business outcome; authorization was not completed"));
+                        .content(json(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.declineCode").value("CARTE_BLOQUEE"));
 
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("0.00");
     }
 
     @Test
-    void returnsExplicitTechnicalErrorForCancelledCardWithoutReservingFunds() throws Exception {
+    void refusesCancelledCardAsBlockedWithoutReservingFunds() throws Exception {
         card.setStatus(CardStatus.CANCELLED);
         cardRepository.saveAndFlush(card);
         AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
@@ -353,15 +376,16 @@ class AuthorizationServiceTest {
                         .header("X-Transaction-Id", request.transactionId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.declineCode").value("CARTE_BLOQUEE"));
 
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("0.00");
     }
 
     @Test
-    void returnsExplicitTechnicalErrorForInactiveAccountWithoutReservingFunds() throws Exception {
+    void refusesInactiveAccountAsBlockedWithoutReservingFunds() throws Exception {
         account.setStatus(AccountStatus.BLOCKED);
         accountRepository.saveAndFlush(account);
         AuthorizationRequest request = request(UUID.randomUUID(), 7_000L);
@@ -370,8 +394,9 @@ class AuthorizationServiceTest {
                         .header("X-Transaction-Id", request.transactionId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSEE"))
+                .andExpect(jsonPath("$.declineCode").value("CARTE_BLOQUEE"));
 
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("0.00");
