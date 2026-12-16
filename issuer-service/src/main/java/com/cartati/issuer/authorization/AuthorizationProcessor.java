@@ -78,7 +78,8 @@ public class AuthorizationProcessor {
                 maskPan(request.pan()));
         authorizationRecordRepository.saveAndFlush(record);
 
-        Optional<Card> cardResult = cardRepository.findByPanHash(cardHasher.hashPan(request.pan()));
+        Optional<Card> cardResult = cardRepository.findByPanHashForUpdate(
+                cardHasher.hashPan(request.pan()));
         if (cardResult.isEmpty()) {
             throw unmapped(request.transactionId(), AuthorizationRefusalReason.CARD_NOT_FOUND);
         }

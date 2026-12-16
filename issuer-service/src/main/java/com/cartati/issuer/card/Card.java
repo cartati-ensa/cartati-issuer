@@ -201,6 +201,19 @@ public class Card {
         this.status = status;
     }
 
+    public boolean blockForLoss() {
+        if (this.status == CardStatus.BLOCKED) {
+            return false;
+        }
+
+        if (this.status != CardStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "Seule une carte active peut être bloquée");
+        }
+
+        this.status = CardStatus.BLOCKED;
+        return true;
+    }
     public CardType getCardType() {
         return cardType;
     }

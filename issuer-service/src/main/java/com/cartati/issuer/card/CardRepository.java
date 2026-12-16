@@ -3,6 +3,10 @@ package com.cartati.issuer.card;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CardRepository extends JpaRepository<Card, Long> {
 
@@ -12,4 +16,14 @@ public interface CardRepository extends JpaRepository<Card, Long> {
 
     boolean existsByPanHash(String panHash);
      Optional<Card> findByPanHash(String panHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Card c WHERE c.cardToken = :cardToken")
+    Optional<Card> findByCardTokenForUpdate(
+            @Param("cardToken") String cardToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Card c WHERE c.panHash = :panHash")
+    Optional<Card> findByPanHashForUpdate(
+            @Param("panHash") String panHash);
 }
