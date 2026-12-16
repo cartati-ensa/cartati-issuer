@@ -1,0 +1,38 @@
+description: |
+  B -> C : incoherence entre l'en-tete X-Transaction-Id et le transactionId du corps.
+  Le corps est par ailleurs parfaitement valide pour isoler uniquement le mismatch.
+  Rejet 400 application/problem+json avec code VALIDATION_ERROR et detail.
+request:
+  method: POST
+  url: /api/v1/authorizations
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "44444444-4444-4444-4444-444444444444"
+  body:
+    transactionId: "55555555-5555-5555-5555-555555555555"
+    pan: "4000001234567890"
+    expiryMonth: 9
+    expiryYear: 2028
+    cvv: "123"
+    amountCents: 12550
+    currency: "MAD"
+    channel: "ECOMMERCE"
+    merchantId: "M-0001"
+    merchantCountry: "MA"
+    requestedAt: "2026-12-14T10:15:30Z"
+response:
+  status: 400
+  headers:
+    Content-Type: application/problem+json
+  body:
+    status: 400
+    code: "VALIDATION_ERROR"
+    detail: "The transaction ID header must match the request body"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.detail
+        type: by_regex
+        value: ".+"
