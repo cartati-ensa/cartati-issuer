@@ -28,6 +28,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import com.cartati.issuer.card.CardBlockingService;
+import com.cartati.issuer.card.CardBlockingEventRepository;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -36,6 +43,12 @@ class AuthorizationServiceTest {
     private static final String PAN = "4000001234567890";
     private static final String CVV = "123";
     private static final String ACCOUNT_NUMBER = "ACC-AUTH-TEST";
+
+    @Autowired
+    private CardBlockingService cardBlockingService;
+
+    @Autowired
+    private CardBlockingEventRepository cardBlockingEventRepository;
 
     @Autowired
     private AuthorizationService authorizationService;
@@ -66,6 +79,7 @@ class AuthorizationServiceTest {
 
     @BeforeEach
     void setUp() {
+        cardBlockingEventRepository.deleteAllInBatch();
         authorizationRecordRepository.deleteAllInBatch();
         cardRepository.deleteAllInBatch();
         accountRepository.deleteAllInBatch();
@@ -578,4 +592,103 @@ class AuthorizationServiceTest {
     private String json(AuthorizationRequest request) throws Exception {
         return objectMapper.writeValueAsString(request);
     }
+
+    @Test
+    void refusesPaymentAfterCardBlockingAndPersistsAudit() {
+
+        UUID ownerId = UUID.randomUUID();
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        // 1. Bloquer la carte
+        CardStatus result = cardBlockingService.blockForLoss(
+                card.getCardToken(), ownerId);
+
+        assertThat(result).isEqualTo(CardStatus.BLOCKED);
+
+        // 2. Vérifier le statut en base
+        Card reloadedCard = cardRepository.findById(card.getId())
+                .orElseThrow();
+
+        assertThat(reloadedCard.getStatus())
+                .isEqualTo(CardStatus.BLOCKED);
+
+        // 3. Effectuer une demande d'autorisation
+        AuthorizationResponse response =
+                authorizationService.authorize(
+                        request(UUID.randomUUID(), 7_000L));
+
+        // 4. Vérifier le refus du paiement
+        assertThat(response.status())
+                .isEqualTo("REFUSEE");
+
+        assertThat(response.declineCode())
+                .isEqualTo("CARTE_BLOQUEE");
+
+        // 5. Vérifier qu'aucun montant n'est réservé
+        assertThat(accountRepository.findById(account.getId())
+                .orElseThrow().getReservedBalance())
+                .isEqualByComparingTo("0.00");
+
+        // 6. Vérifier la persistance de l'audit
+        var events = cardBlockingEventRepository
+                .findAllByCardId(card.getId());
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getActorId())
+                .isEqualTo(ownerId);
+        assertThat(events.get(0).getPreviousStatus())
+                .isEqualTo(CardStatus.ACTIVE);
+        assertThat(events.get(0).getNewStatus())
+                .isEqualTo(CardStatus.BLOCKED);
+    }
+
+
+    @Test
+    void shouldPreventDuplicateConcurrentBlocking() throws Exception {
+
+        UUID ownerId = UUID.randomUUID();
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        String token = card.getCardToken();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<CardStatus> first = executor.submit(() -> {
+                start.await();
+                return cardBlockingService.blockForLoss(token, ownerId);
+            });
+
+            Future<CardStatus> second = executor.submit(() -> {
+                start.await();
+                return cardBlockingService.blockForLoss(token, ownerId);
+            });
+
+            start.countDown();
+
+            assertThat(first.get(10, TimeUnit.SECONDS))
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            assertThat(second.get(10, TimeUnit.SECONDS))
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            assertThat(cardRepository.findById(card.getId())
+                    .orElseThrow().getStatus())
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            assertThat(cardBlockingEventRepository
+                    .findAllByCardId(card.getId()))
+                    .hasSize(1);
+
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+
 }

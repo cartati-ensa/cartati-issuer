@@ -21,6 +21,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import org.hibernate.annotations.Check;
+import java.util.UUID;
 
 @Entity
 @Check(constraints = "balance >= 0 AND reserved_balance >= 0 AND reserved_balance <= balance")
@@ -41,6 +42,9 @@ public class Account {
     @Size(max = 255)
     @Column(name = "account_holder_name")
     private String accountHolderName;
+
+    @Column(name = "owner_user_id")
+    private UUID ownerUserId;
 
     @NotNull
     @DecimalMin("0.00")
@@ -165,5 +169,13 @@ public class Account {
 
     public Long getVersion() {
         return version;
+    }
+
+    public UUID getOwnerUserId() {
+        return ownerUserId;
+    }
+
+    public void setOwnerUserId(UUID ownerUserId) {
+        this.ownerUserId = ownerUserId;
     }
 }

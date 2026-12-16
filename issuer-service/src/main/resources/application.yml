@@ -41,3 +41,7 @@ cartati:
       hmac-key: ${CARD_HMAC_KEY}
     authorization:
       fingerprint-key: ${AUTHORIZATION_FINGERPRINT_KEY}
+
+bankati:
+  jwt:
+    secret: ${JWT_SECRET:}

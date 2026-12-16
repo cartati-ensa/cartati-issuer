@@ -1,0 +1,2 @@
+ALTER TABLE IF EXISTS accounts
+    ADD COLUMN IF NOT EXISTS owner_user_id UUID;

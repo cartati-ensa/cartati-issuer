@@ -38,6 +38,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.containers.PostgreSQLContainer;
+import com.cartati.issuer.card.CardBlockingService;
+import com.cartati.issuer.card.CardBlockingEventRepository;
 
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
@@ -74,13 +76,23 @@ class PostgresAuthorizationConcurrencyTest {
     private AuthorizationRecordRepository authorizationRecordRepository;
 
     @Autowired
+    private CardBlockingService cardBlockingService;
+
+    @Autowired
+    private CardBlockingEventRepository cardBlockingEventRepository;
+
+    @Autowired
     private CardHasher cardHasher;
+
+    @Autowired
+    private AuthorizationService authorizationService;
 
     private Account account;
     private Card card;
 
     @BeforeEach
     void setUp() {
+        cardBlockingEventRepository.deleteAllInBatch();
         authorizationRecordRepository.deleteAllInBatch();
         cardRepository.deleteAllInBatch();
         accountRepository.deleteAllInBatch();
@@ -239,4 +251,167 @@ class PostgresAuthorizationConcurrencyTest {
                 "MA",
                 requestedAt);
     }
+
+
+    @Test
+    void concurrentCardBlockingCreatesOnlyOneAuditOnPostgres()
+            throws Exception {
+
+        UUID ownerId = UUID.randomUUID();
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        String token = card.getCardToken();
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(2);
+
+        try {
+            Future<CardStatus> first = executor.submit(() -> {
+                ready.countDown();
+
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timeout");
+                }
+
+                return cardBlockingService.blockForLoss(
+                        token, ownerId);
+            });
+
+            Future<CardStatus> second = executor.submit(() -> {
+                ready.countDown();
+
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timeout");
+                }
+
+                return cardBlockingService.blockForLoss(
+                        token, ownerId);
+            });
+
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+
+            assertThat(first.get(30, TimeUnit.SECONDS))
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            assertThat(second.get(30, TimeUnit.SECONDS))
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            // Vérifier le statut en base
+            assertThat(cardRepository.findById(card.getId())
+                    .orElseThrow().getStatus())
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            // Vérifier l'absence de duplication de l'audit
+            assertThat(cardBlockingEventRepository
+                    .findAllByCardId(card.getId()))
+                    .hasSize(1);
+
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentPaymentAndCardBlocking() throws Exception {
+
+        UUID ownerId = UUID.randomUUID();
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        String token = card.getCardToken();
+
+        AuthorizationRequest paymentRequest =
+                request(UUID.randomUUID(), 7_000L, Instant.now());
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(2);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+
+            Future<CardStatus> blocking = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timeout");
+                }
+                return cardBlockingService.blockForLoss(token, ownerId);
+            });
+
+            Future<AuthorizationResponse> payment =
+                    executor.submit(() -> {
+                        ready.countDown();
+                        if (!start.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Timeout");
+                        }
+                        return authorizationService.authorize(paymentRequest);
+                    });
+
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+
+            assertThat(blocking.get(30, TimeUnit.SECONDS))
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            AuthorizationResponse response =
+                    payment.get(30, TimeUnit.SECONDS);
+
+            Account reloadedAccount = accountRepository
+                    .findById(account.getId()).orElseThrow();
+
+            if ("AUTORISEE".equals(response.status())) {
+
+                assertThat(reloadedAccount.getReservedBalance())
+                        .isEqualByComparingTo("70.00");
+
+            } else {
+
+                assertThat(response.status())
+                        .isEqualTo("REFUSEE");
+
+                assertThat(response.declineCode())
+                        .isEqualTo("CARTE_BLOQUEE");
+
+                assertThat(reloadedAccount.getReservedBalance())
+                        .isEqualByComparingTo("0.00");
+            }
+
+            assertThat(cardRepository.findById(card.getId())
+                    .orElseThrow().getStatus())
+                    .isEqualTo(CardStatus.BLOCKED);
+
+            assertThat(cardBlockingEventRepository
+                    .findAllByCardId(card.getId()))
+                    .hasSize(1);
+
+            // Tout nouveau paiement après le blocage
+            // doit obligatoirement être refusé.
+
+            AuthorizationResponse nextPayment =
+                    authorizationService.authorize(
+                            request(UUID.randomUUID(),
+                                    1_000L, Instant.now()));
+
+            assertThat(nextPayment.status())
+                    .isEqualTo("REFUSEE");
+
+            assertThat(nextPayment.declineCode())
+                    .isEqualTo("CARTE_BLOQUEE");
+
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+
 }
