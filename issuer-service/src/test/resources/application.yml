@@ -25,3 +25,10 @@ cartati:
       hmac-key: "test-only-hmac-key-0123456789abcdef"
     authorization:
       fingerprint-key: "test-only-authorization-fingerprint-key"
+    # CFL-48 : clé AES de test (32 octets de zéros en Base64) — fictive, usage test uniquement.
+    otp:
+      encryption-key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ttl: 5m
+      max-attempts: 3
+      # balayage quasi inactif en test : l'expiration est pilotée explicitement via l'horloge mutable
+      sweep-interval-ms: 3600000

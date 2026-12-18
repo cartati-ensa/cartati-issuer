@@ -1,6 +1,8 @@
 package com.cartati.issuer.contract;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,9 +50,16 @@ public abstract class AuthorizationContractBase {
 
     private static final UUID APPROVED_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID DECLINED_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID OTP_PENDING_ID = UUID.fromString("aaaa0001-0000-0000-0000-000000000001");
+    private static final UUID OTP_VALID_ID = UUID.fromString("aaaa0002-0000-0000-0000-000000000002");
+    private static final UUID OTP_WRONG_ID = UUID.fromString("aaaa0003-0000-0000-0000-000000000003");
+    private static final UUID OTP_FINAL_ID = UUID.fromString("aaaa0004-0000-0000-0000-000000000004");
+    private static final UUID OTP_BLOCKED_ID = UUID.fromString("aaaa0005-0000-0000-0000-000000000005");
+    private static final UUID OTP_STATE_EXPIRED_ID = UUID.fromString("aaaa0006-0000-0000-0000-000000000006");
     private static final long AMOUNT_CENTS = 12550L;
     private static final String MASKED_PAN = "400000******7890";
     private static final Instant RESPONDED_AT = Instant.parse("2026-12-14T10:15:31Z");
+    private static final Instant OTP_EXPIRES_AT = Instant.parse("2026-12-14T10:20:31Z");
 
     @Autowired
     private MockMvc mockMvc;
@@ -67,13 +76,28 @@ public abstract class AuthorizationContractBase {
         AuthorizationResponse declined = new AuthorizationResponse(
                 DECLINED_ID, "REFUSEE", "SOLDE_INSUFFISANT", null, false, null, null, MASKED_PAN,
                 "Insufficient balance", RESPONDED_AT);
+        // CFL-48 : attente OTP + décisions de soumission (stubs d'interface ; la politique réelle
+        // est prouvée par les tests métier/PostgreSQL, pas par ces mocks).
+        AuthorizationResponse otpPending = new AuthorizationResponse(
+                OTP_PENDING_ID, "EN_ATTENTE", null, null, true, OTP_EXPIRES_AT, null, MASKED_PAN, null, RESPONDED_AT);
+        AuthorizationResponse otpValid = new AuthorizationResponse(
+                OTP_VALID_ID, "AUTORISEE", null, "A1B2C3", false, null, AMOUNT_CENTS, MASKED_PAN, null, RESPONDED_AT);
+        AuthorizationResponse otpWrongThenPending = new AuthorizationResponse(
+                OTP_WRONG_ID, "EN_ATTENTE", null, null, true, OTP_EXPIRES_AT, null, MASKED_PAN,
+                "OTP incorrect, 2 essai(s) restant(s)", RESPONDED_AT);
+        AuthorizationResponse otpInvalidFinal = new AuthorizationResponse(
+                OTP_FINAL_ID, "REFUSEE", "OTP_INVALIDE", null, false, null, null, MASKED_PAN, "OTP invalide",
+                RESPONDED_AT);
+        AuthorizationResponse otpCardBlocked = new AuthorizationResponse(
+                OTP_BLOCKED_ID, "REFUSEE", "CARTE_BLOQUEE", null, false, null, null, MASKED_PAN, "Card is blocked",
+                RESPONDED_AT);
 
         when(authorizationService.authorize(argThat(request ->
                 request != null
                         && APPROVED_ID.equals(request.transactionId())
                         && "MAD".equals(request.currency())
                         && Long.valueOf(AMOUNT_CENTS).equals(request.amountCents())
-                        && request.channel() == AuthorizationChannel.ECOMMERCE)))
+                        && request.channel() == AuthorizationChannel.POS)))
                 .thenReturn(approved);
 
         when(authorizationService.authorize(argThat(request ->
@@ -83,6 +107,23 @@ public abstract class AuthorizationContractBase {
                         && Long.valueOf(AMOUNT_CENTS).equals(request.amountCents())
                         && request.channel() == AuthorizationChannel.ECOMMERCE)))
                 .thenReturn(declined);
+
+        when(authorizationService.authorize(argThat(request ->
+                request != null
+                        && OTP_PENDING_ID.equals(request.transactionId())
+                        && request.channel() == AuthorizationChannel.ECOMMERCE)))
+                .thenReturn(otpPending);
+
+        when(authorizationService.submitOtp(eq(OTP_VALID_ID), anyString())).thenReturn(otpValid);
+        when(authorizationService.submitOtp(eq(OTP_WRONG_ID), anyString())).thenReturn(otpWrongThenPending);
+        when(authorizationService.submitOtp(eq(OTP_FINAL_ID), anyString())).thenReturn(otpInvalidFinal);
+        when(authorizationService.submitOtp(eq(OTP_BLOCKED_ID), anyString())).thenReturn(otpCardBlocked);
+
+        // CFL-48 : lecture d'état d'une transaction dont l'OTP a expiré sans soumission.
+        AuthorizationResponse otpStateExpired = new AuthorizationResponse(
+                OTP_STATE_EXPIRED_ID, "REFUSEE", "OTP_INVALIDE", null, false, null, null, MASKED_PAN, "OTP expiré",
+                RESPONDED_AT);
+        when(authorizationService.getState(OTP_STATE_EXPIRED_ID)).thenReturn(otpStateExpired);
     }
 
     /**
@@ -117,6 +158,10 @@ public abstract class AuthorizationContractBase {
                     jsonPath("$.declineCode").doesNotExist().match(result);
                 } else if ("REFUSEE".equals(status)) {
                     jsonPath("$.authorizationCode").doesNotExist().match(result);
+                } else if ("EN_ATTENTE".equals(status)) {
+                    // CFL-48 : attente OTP -> ni authorizationCode ni declineCode
+                    jsonPath("$.authorizationCode").doesNotExist().match(result);
+                    jsonPath("$.declineCode").doesNotExist().match(result);
                 }
             };
         }

@@ -26,4 +26,9 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     @Query("SELECT c FROM Card c WHERE c.panHash = :panHash")
     Optional<Card> findByPanHashForUpdate(
             @Param("panHash") String panHash);
+
+    // CFL-48 : recontrôle de l'état de la carte sous verrou au moment de confirmer un OTP correct.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Card c WHERE c.id = :id")
+    Optional<Card> findByIdForUpdate(@Param("id") Long id);
 }

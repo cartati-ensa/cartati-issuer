@@ -9,7 +9,6 @@ import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
 import com.cartati.issuer.card.CardType;
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,16 +22,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class AuthorizationProcessor {
 
-    private static final char[] AUTHORIZATION_CODE_CHARACTERS =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".toCharArray();
+    /** Outcomes qui tiennent une réservation et comptent dans les plafonds (CFL-48 : inclut l'attente OTP). */
+    static final java.util.List<AuthorizationOutcome> LIMIT_COUNTING_OUTCOMES =
+            java.util.List.of(AuthorizationOutcome.AUTHORIZED, AuthorizationOutcome.PENDING_OTP);
 
     private final AccountRepository accountRepository;
     private final CardRepository cardRepository;
     private final AuthorizationRecordRepository authorizationRecordRepository;
     private final CardHasher cardHasher;
     private final DeclineCodeMapper declineCodeMapper;
+    private final OtpService otpService;
+    private final AuthorizationCodeGenerator authorizationCodeGenerator;
     private final Clock clock;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
     public AuthorizationProcessor(
@@ -40,28 +41,17 @@ public class AuthorizationProcessor {
             CardRepository cardRepository,
             AuthorizationRecordRepository authorizationRecordRepository,
             CardHasher cardHasher,
-            DeclineCodeMapper declineCodeMapper) {
-        this(
-                accountRepository,
-                cardRepository,
-                authorizationRecordRepository,
-                cardHasher,
-                declineCodeMapper,
-                Clock.systemUTC());
-    }
-
-    AuthorizationProcessor(
-            AccountRepository accountRepository,
-            CardRepository cardRepository,
-            AuthorizationRecordRepository authorizationRecordRepository,
-            CardHasher cardHasher,
             DeclineCodeMapper declineCodeMapper,
+            OtpService otpService,
+            AuthorizationCodeGenerator authorizationCodeGenerator,
             Clock clock) {
         this.accountRepository = accountRepository;
         this.cardRepository = cardRepository;
         this.authorizationRecordRepository = authorizationRecordRepository;
         this.cardHasher = cardHasher;
         this.declineCodeMapper = declineCodeMapper;
+        this.otpService = otpService;
+        this.authorizationCodeGenerator = authorizationCodeGenerator;
         this.clock = clock;
     }
 
@@ -120,9 +110,21 @@ public class AuthorizationProcessor {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.INSUFFICIENT_FUNDS, card);
         }
 
+        // Réservation unique des fonds, commune aux deux branches (jamais de double réservation).
         account.setReservedBalance(account.getReservedBalance().add(amount));
         accountRepository.save(account);
-        record.completeApproval(generateAuthorizationCode(), card);
+
+        if (request.channel() == AuthorizationChannel.ECOMMERCE) {
+            // CFL-48 : paiement en ligne -> OTP requis. On passe EN_ATTENTE sans authorizationCode.
+            // L'OTP en clair n'existe qu'ici, immédiatement chiffré ; il n'est jamais journalisé.
+            String otp = otpService.generate();
+            record.completeOtpPending(
+                    otpService.encrypt(otp, request.transactionId()),
+                    otpService.expiryFrom(processedAt),
+                    card);
+        } else {
+            record.completeApproval(authorizationCodeGenerator.generate(), card);
+        }
         authorizationRecordRepository.saveAndFlush(record);
         return record.toResponse();
     }
@@ -143,9 +145,9 @@ public class AuthorizationProcessor {
         LocalDate today = processedAt.atZone(ZoneOffset.UTC).toLocalDate();
         BigDecimal dailyLimit = card.getDailyLimit();
         if (dailyLimit != null) {
-            BigDecimal dailyConsumed = authorizationRecordRepository.sumAmountForCardAndOutcomeBetween(
+            BigDecimal dailyConsumed = authorizationRecordRepository.sumAmountForCardAndOutcomesBetween(
                     card.getId(),
-                    AuthorizationOutcome.AUTHORIZED,
+                    LIMIT_COUNTING_OUTCOMES,
                     today.atStartOfDay(ZoneOffset.UTC).toInstant(),
                     today.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
             if (dailyConsumed.add(amount).compareTo(dailyLimit) > 0) {
@@ -156,9 +158,9 @@ public class AuthorizationProcessor {
         YearMonth currentMonth = YearMonth.from(today);
         BigDecimal monthlyLimit = card.getMonthlyLimit();
         if (monthlyLimit != null) {
-            BigDecimal monthlyConsumed = authorizationRecordRepository.sumAmountForCardAndOutcomeBetween(
+            BigDecimal monthlyConsumed = authorizationRecordRepository.sumAmountForCardAndOutcomesBetween(
                     card.getId(),
-                    AuthorizationOutcome.AUTHORIZED,
+                    LIMIT_COUNTING_OUTCOMES,
                     currentMonth.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant(),
                     currentMonth.plusMonths(1).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
             if (monthlyConsumed.add(amount).compareTo(monthlyLimit) > 0) {
@@ -173,14 +175,6 @@ public class AuthorizationProcessor {
         YearMonth requestExpiry = YearMonth.of(request.expiryYear(), request.expiryMonth());
         YearMonth currentMonth = YearMonth.now(clock.withZone(ZoneOffset.UTC));
         return !cardExpiry.equals(requestExpiry) || cardExpiry.isBefore(currentMonth);
-    }
-
-    private String generateAuthorizationCode() {
-        char[] code = new char[6];
-        for (int index = 0; index < code.length; index++) {
-            code[index] = AUTHORIZATION_CODE_CHARACTERS[secureRandom.nextInt(AUTHORIZATION_CODE_CHARACTERS.length)];
-        }
-        return new String(code);
     }
 
     private static UnmappedAuthorizationOutcomeException unmapped(

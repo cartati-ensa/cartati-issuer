@@ -189,7 +189,9 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void authorizesEcommerceRequestWithValidCvvWithoutPersistingCvv() throws Exception {
+    void ecommerceRequestWithValidCvvEntersOtpPendingWithoutPersistingCvv() throws Exception {
+        // CFL-48 : un paiement en ligne (ECOMMERCE) valide passe EN_ATTENTE (OTP requis),
+        // les fonds sont réservés dès ce stade, et le CVV n'est toujours pas persisté.
         String validCvv = cardHasher.deriveCvv(PAN, card.getExpiryMonth(), card.getExpiryYear());
         AuthorizationRequest request = cvvRequest(AuthorizationChannel.ECOMMERCE, validCvv);
 
@@ -198,7 +200,11 @@ class AuthorizationServiceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("AUTORISEE"));
+                .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+                .andExpect(jsonPath("$.otpRequired").value(true))
+                .andExpect(jsonPath("$.otpExpiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.authorizationCode").doesNotExist())
+                .andExpect(jsonPath("$.otp").doesNotExist());
 
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("70.00");

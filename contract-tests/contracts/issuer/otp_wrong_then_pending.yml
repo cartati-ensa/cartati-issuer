@@ -1,0 +1,33 @@
+description: |
+  CFL-48. B -> C : OTP incorrect (1er/2e essai). Reste 200 EN_ATTENTE, otpRequired=true,
+  sans declineCode ; message indiquant les essais restants (clarification proposee des contrats).
+request:
+  method: POST
+  url: /api/v1/authorizations/aaaa0003-0000-0000-0000-000000000003/otp
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "aaaa0003-0000-0000-0000-000000000003"
+  body:
+    otp: "000000"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    transactionId: "aaaa0003-0000-0000-0000-000000000003"
+    status: "EN_ATTENTE"
+    otpRequired: true
+    otpExpiresAt: "2026-12-14T10:20:31Z"
+    maskedPan: "400000******7890"
+    respondedAt: "2026-12-14T10:15:31Z"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/json.*"
+    body:
+      - path: $.message
+        type: by_regex
+        value: "OTP incorrect.*"
+      - path: $.respondedAt
+        type: by_regex
+        value: "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z"

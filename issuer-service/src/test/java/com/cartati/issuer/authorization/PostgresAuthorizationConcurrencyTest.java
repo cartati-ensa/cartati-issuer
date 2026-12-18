@@ -87,6 +87,9 @@ class PostgresAuthorizationConcurrencyTest {
     @Autowired
     private AuthorizationService authorizationService;
 
+    @Autowired
+    private OtpService otpService;
+
     private Account account;
     private Card card;
 
@@ -223,6 +226,57 @@ class PostgresAuthorizationConcurrencyTest {
                     throw new IllegalStateException("Concurrent authorization request failed", exception);
                 }
             }).toList();
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentCorrectOtpSubmissionsConfirmOnceWithoutDoubleReservation() throws Exception {
+        UUID transactionId = UUID.randomUUID();
+        String cvv = cardHasher.deriveCvv(PAN, card.getExpiryMonth(), card.getExpiryYear());
+        AuthorizationResponse pending = authorizationService.authorize(new AuthorizationRequest(
+                transactionId, PAN, card.getExpiryMonth(), card.getExpiryYear(), cvv, 7_000L, "MAD",
+                AuthorizationChannel.ECOMMERCE, "M-PG-OTP", "MA", Instant.now()));
+        assertThat(pending.status()).isEqualTo("EN_ATTENTE");
+
+        String otp = otpService.reveal(
+                authorizationRecordRepository.findByTransactionId(transactionId).orElseThrow().getOtpSecret(),
+                transactionId);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<AuthorizationResponse>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timeout");
+                    }
+                    return authorizationService.submitOtp(transactionId, otp);
+                }));
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+
+            List<AuthorizationResponse> responses = new ArrayList<>();
+            for (Future<AuthorizationResponse> future : futures) {
+                responses.add(future.get(30, TimeUnit.SECONDS));
+            }
+
+            // Les deux voient la décision finale (une confirme, l'autre rejoue), même authorizationCode.
+            assertThat(responses).allSatisfy(r -> assertThat(r.status()).isEqualTo("AUTORISEE"));
+            assertThat(responses.get(0).authorizationCode()).isEqualTo(responses.get(1).authorizationCode());
+
+            Account finalAccount = accountRepository.findById(account.getId()).orElseThrow();
+            // Réservation unique : ni double réservation ni double libération.
+            assertThat(finalAccount.getReservedBalance()).isEqualByComparingTo("70.00");
+            assertThat(finalAccount.getReservedBalance()).isNotNegative();
+            assertThat(authorizationRecordRepository.findByTransactionId(transactionId).orElseThrow().getOutcome())
+                    .isEqualTo(AuthorizationOutcome.AUTHORIZED);
         } finally {
             start.countDown();
             executor.shutdownNow();

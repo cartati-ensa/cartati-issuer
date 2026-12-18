@@ -35,6 +35,9 @@ services:
       CARD_BIN: ${CARD_BIN:-400000}
       CARD_HMAC_KEY: ${CARD_HMAC_KEY:?CARD_HMAC_KEY manquant}
       AUTHORIZATION_FINGERPRINT_KEY: ${AUTHORIZATION_FINGERPRINT_KEY:?AUTHORIZATION_FINGERPRINT_KEY manquant}
+      # CFL-48 : clé AES (Base64, 32 octets après décodage) de chiffrement de l'OTP. Aucune valeur réelle ici ;
+      # à provisionner dans l'environnement de déploiement avant toute fusion déclenchant le déploiement.
+      OTP_ENCRYPTION_KEY: ${OTP_ENCRYPTION_KEY:?OTP_ENCRYPTION_KEY manquant}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
     depends_on:
