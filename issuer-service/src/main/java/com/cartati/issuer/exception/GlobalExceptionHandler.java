@@ -2,7 +2,9 @@ package com.cartati.issuer.exception;
 
 import com.cartati.issuer.authorization.AuthorizationRequestMismatchException;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
+import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.MissingAuthorizationCvvException;
+import com.cartati.issuer.authorization.TransactionNotFoundException;
 import com.cartati.issuer.authorization.UnmappedAuthorizationOutcomeException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,6 +53,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = problem(
                 HttpStatus.CONFLICT, "Idempotency conflict", "transactionId was already used with a different payload");
         problem.setProperty("code", "IDEMPOTENCY_CONFLICT");
+        problem.setProperty("transactionId", ex.getTransactionId());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(TransactionNotFoundException.class)
+    ProblemDetail handleTransactionNotFound(TransactionNotFoundException ex) {
+        ProblemDetail problem = problem(HttpStatus.NOT_FOUND, "Transaction not found", ex.getMessage());
+        problem.setProperty("code", "TRANSACTION_NOT_FOUND");
+        problem.setProperty("transactionId", ex.getTransactionId());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidTransactionStateException.class)
+    ProblemDetail handleInvalidTransactionState(InvalidTransactionStateException ex) {
+        ProblemDetail problem = problem(HttpStatus.CONFLICT, "Invalid state", ex.getMessage());
+        problem.setProperty("code", "INVALID_STATE");
         problem.setProperty("transactionId", ex.getTransactionId());
         problem.setProperty("timestamp", Instant.now());
         return problem;

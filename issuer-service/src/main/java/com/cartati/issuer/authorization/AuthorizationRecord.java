@@ -66,6 +66,24 @@ public class AuthorizationRecord {
     @Column(length = 255)
     private String message;
 
+    /**
+     * CFL-48 : indicateur historique « cette transaction a exigé un OTP ».
+     * Reste {@code true} après l'état terminal (sert à distinguer « OTP requis puis terminé »
+     * d'« OTP jamais applicable »), alors que la réponse ne porte {@code otpRequired=true} qu'en EN_ATTENTE.
+     */
+    @Column(name = "otp_required", nullable = false)
+    private boolean otpRequired = false;
+
+    /** Secret OTP chiffré (AES-GCM, base64 de IV||chiffré). Jamais en clair, effacé à l'état terminal. */
+    @Column(name = "otp_secret", length = 512)
+    private String otpSecret;
+
+    @Column(name = "otp_expires_at")
+    private Instant otpExpiresAt;
+
+    @Column(name = "otp_attempts", nullable = false)
+    private int otpAttempts = 0;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "card_id")
     private Card card;
@@ -109,6 +127,61 @@ public class AuthorizationRecord {
         }
     }
 
+    /**
+     * CFL-48 : fonds déjà réservés, passage en attente d'OTP. Ne fixe pas d'authorizationCode.
+     * Le secret est fourni déjà chiffré.
+     */
+    public void completeOtpPending(String encryptedOtp, Instant otpExpiresAt, Card card) {
+        outcome = AuthorizationOutcome.PENDING_OTP;
+        otpRequired = true;
+        this.otpSecret = encryptedOtp;
+        this.otpExpiresAt = otpExpiresAt;
+        this.otpAttempts = 0;
+        this.card = card;
+        if (card != null) {
+            maskedPan = card.getMaskedPan();
+        }
+    }
+
+    /** Incrémente le compteur d'essais OTP et pose un message non sensible (sans declineCode). */
+    public void registerFailedOtpAttempt(String message) {
+        this.otpAttempts++;
+        this.message = message;
+    }
+
+    /**
+     * Confirme une transaction en attente d'OTP (OTP correct, contrôles d'état re-vérifiés OK).
+     * La réservation reste en place ; on efface le secret et on ne touche pas au compteur.
+     */
+    public void confirmAfterOtp(String authorizationCode) {
+        outcome = AuthorizationOutcome.AUTHORIZED;
+        this.authorizationCode = authorizationCode;
+        authorizedAmountCents = amount.movePointRight(2).longValueExact();
+        this.message = null; // ne pas reporter le message d'un essai incorrect précédent sur la réponse finale
+        clearOtpSecret();
+    }
+
+    /** Refuse une transaction en attente d'OTP (3e échec, expiration, ou refus métier à la confirmation). */
+    public void refuseAfterOtp(String declineCode, String message) {
+        outcome = AuthorizationOutcome.REFUSED;
+        this.declineCode = declineCode;
+        this.message = message;
+        clearOtpSecret();
+    }
+
+    /** Efface le secret OTP (usage unique) : il n'est plus ni vérifiable ni consultable. */
+    public void clearOtpSecret() {
+        this.otpSecret = null;
+    }
+
+    public boolean isOtpExpired(Instant now) {
+        return otpExpiresAt != null && !now.isBefore(otpExpiresAt);
+    }
+
+    public boolean isPendingOtp() {
+        return outcome == AuthorizationOutcome.PENDING_OTP;
+    }
+
     public void setMaskedPan(String maskedPan) {
         this.maskedPan = maskedPan;
     }
@@ -117,15 +190,19 @@ public class AuthorizationRecord {
         String status = switch (outcome) {
             case AUTHORIZED -> "AUTORISEE";
             case REFUSED -> "REFUSEE";
+            case PENDING_OTP -> "EN_ATTENTE";
             case PROCESSING -> throw new IllegalStateException("Authorization result is not complete");
         };
+        boolean pending = outcome == AuthorizationOutcome.PENDING_OTP;
+        // otpRequired/otpExpiresAt ne sont exposés que pendant l'attente ; nuls/false à l'état terminal
+        // (l'historique est conservé dans la colonne otp_required, non renvoyée).
         return new AuthorizationResponse(
                 transactionId,
                 status,
                 declineCode,
                 authorizationCode,
-                false,
-                null,
+                pending,
+                pending ? otpExpiresAt : null,
                 authorizedAmountCents,
                 maskedPan,
                 message,
@@ -158,5 +235,21 @@ public class AuthorizationRecord {
 
     public Card getCard() {
         return card;
+    }
+
+    public boolean isOtpRequired() {
+        return otpRequired;
+    }
+
+    public String getOtpSecret() {
+        return otpSecret;
+    }
+
+    public Instant getOtpExpiresAt() {
+        return otpExpiresAt;
+    }
+
+    public int getOtpAttempts() {
+        return otpAttempts;
     }
 }

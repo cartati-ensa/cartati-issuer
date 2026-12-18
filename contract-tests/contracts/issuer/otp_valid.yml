@@ -1,0 +1,33 @@
+description: |
+  CFL-48. B -> C : soumission d'un OTP correct. Reponse finale 200 AUTORISEE avec authorizationCode.
+request:
+  method: POST
+  url: /api/v1/authorizations/aaaa0002-0000-0000-0000-000000000002/otp
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "aaaa0002-0000-0000-0000-000000000002"
+  body:
+    otp: "482913"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    transactionId: "aaaa0002-0000-0000-0000-000000000002"
+    status: "AUTORISEE"
+    otpRequired: false
+    authorizedAmountCents: 12550
+    authorizationCode: "A1B2C3"
+    maskedPan: "400000******7890"
+    respondedAt: "2026-12-14T10:15:31Z"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/json.*"
+    body:
+      - path: $.authorizationCode
+        type: by_regex
+        value: "[A-Z0-9]{6}"
+      - path: $.respondedAt
+        type: by_regex
+        value: "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z"

@@ -1,0 +1,30 @@
+description: |
+  CFL-48. B -> C : OTP correct mais carte devenue opposee pendant l'attente. L'emetteur re-verifie
+  l'etat sous verrou et refuse avec CARTE_BLOQUEE (pas OTP_INVALIDE). Clarification proposee des contrats.
+request:
+  method: POST
+  url: /api/v1/authorizations/aaaa0005-0000-0000-0000-000000000005/otp
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "aaaa0005-0000-0000-0000-000000000005"
+  body:
+    otp: "482913"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    transactionId: "aaaa0005-0000-0000-0000-000000000005"
+    status: "REFUSEE"
+    declineCode: "CARTE_BLOQUEE"
+    otpRequired: false
+    maskedPan: "400000******7890"
+    respondedAt: "2026-12-14T10:15:31Z"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/json.*"
+    body:
+      - path: $.respondedAt
+        type: by_regex
+        value: "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z"

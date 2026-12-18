@@ -48,6 +48,17 @@ info:
        The answer is final: `AUTORISEE`, or `REFUSEE` + `OTP_INVALIDE`.
     4. 3 attempts max, OTP valid **5 minutes**; after that `REFUSEE` + `OTP_INVALIDE`.
 
+    ## OTP — précision proposée (CFL-48, à relire A/B/C ; pas encore un accord collectif)
+    Détail du comportement réellement implémenté côté C, cohérent avec « 3 essais » :
+    - **1er/2e OTP incorrect** : `200` `status: EN_ATTENTE`, `otpRequired: true`, **`declineCode: null`**,
+      `message` lisible (essais restants) ; la saisie reste possible.
+    - **3e OTP incorrect** ou **expiration (5 min)** : `200` `REFUSEE` + `OTP_INVALIDE` (réservation libérée).
+    - **OTP correct** : l'émetteur **re-vérifie l'état carte/compte** ; si la carte est devenue opposée,
+      `200` `REFUSEE` + `CARTE_BLOQUEE` (refus métier au recontrôle, pas `OTP_INVALIDE`).
+    - **Rejeu** d'une soumission après décision finale : la **réponse finale stockée** est renvoyée (idempotent).
+    - **`GET /api/v1/authorizations/{transactionId}`** : lecture d'état ; finalise une attente expirée
+      (`REFUSEE` + `OTP_INVALIDE`) sans consommer d'essai — rend l'expiration visible sans soumission.
+
     ## Status transitions at the issuer
     `EN_ATTENTE → AUTORISEE | REFUSEE | ANNULEE` · `AUTORISEE → CAPTUREE | ANNULEE` · `CAPTUREE → REMBOURSEE`
     (`REMBOURSEE` only when total refunds = captured amount; otherwise the transaction stays `CAPTUREE`).

@@ -41,6 +41,12 @@ cartati:
       hmac-key: ${CARD_HMAC_KEY}
     authorization:
       fingerprint-key: ${AUTHORIZATION_FINGERPRINT_KEY}
+    # CFL-48 : OTP paiement en ligne. Clé AES fournie en Base64 et décodant sur exactement 32 octets.
+    # Aucune valeur par défaut : sans clé valide le service ne démarre pas (pas de mode dégradé).
+    otp:
+      encryption-key: ${OTP_ENCRYPTION_KEY}
+      ttl: 5m
+      max-attempts: 3
 
 bankati:
   jwt:

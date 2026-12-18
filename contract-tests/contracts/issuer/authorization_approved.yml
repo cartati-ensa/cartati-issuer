@@ -1,5 +1,7 @@
 description: |
-  B -> C : autorisation acceptee d'une carte valide (BIN 400000, ECOMMERCE).
+  B -> C : autorisation acceptee immediatement d'une carte valide (BIN 400000, POS).
+  CFL-48 : en ECOMMERCE l'emetteur exige desormais un OTP (voir authorization_otp_pending) ;
+  le scenario "accepte immediatement" utilise donc le canal POS (sans OTP).
   Reponse 200 AUTORISEE avec authorizationCode, montant en centimes conserve et PAN masque.
 request:
   method: POST
@@ -12,10 +14,9 @@ request:
     pan: "4000001234567890"
     expiryMonth: 9
     expiryYear: 2028
-    cvv: "123"
     amountCents: 12550
     currency: "MAD"
-    channel: "ECOMMERCE"
+    channel: "POS"
     merchantId: "M-0001"
     merchantCountry: "MA"
     requestedAt: "2026-12-14T10:15:30Z"
