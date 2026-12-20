@@ -45,4 +45,17 @@ public interface AuthorizationRecordRepository extends JpaRepository<Authorizati
             @Param("outcomes") Collection<AuthorizationOutcome> outcomes,
             @Param("periodStart") Instant periodStart,
             @Param("periodEnd") Instant periodEnd);
+
+    /** CFL-48 : paiements en attente d'OTP non expirés, pour l'application du porteur propriétaire. */
+    @Query("""
+            select record
+            from AuthorizationRecord record
+              join fetch record.card card
+              join fetch card.account account
+            where record.outcome = com.cartati.issuer.authorization.AuthorizationOutcome.PENDING_OTP
+              and record.otpExpiresAt > :now
+              and account.ownerUserId = :ownerUserId
+            order by record.otpExpiresAt desc
+            """)
+    List<AuthorizationRecord> findPendingOtpForOwner(@Param("ownerUserId") UUID ownerUserId, @Param("now") Instant now);
 }

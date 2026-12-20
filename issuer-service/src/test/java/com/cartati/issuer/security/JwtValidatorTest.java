@@ -135,4 +135,26 @@ class JwtValidatorTest {
 
         assertEquals(status, exception.getStatusCode().value());
     }
+
+    @Test
+    void validateStaff_accepteAdminEtAgent_refusePorteur() {
+        String admin = generateToken("ADMIN", false, Instant.now().plusSeconds(300), SECRET);
+        String agent = generateToken("AGENT", false, Instant.now().plusSeconds(300), SECRET);
+        String client = generateToken("CLIENT", false, Instant.now().plusSeconds(300), SECRET);
+        assertEquals(userId, validator.validateStaff("Bearer " + admin));
+        assertEquals(userId, validator.validateStaff("Bearer " + agent));
+        org.springframework.web.server.ResponseStatusException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> validator.validateStaff("Bearer " + client));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
+
+    @Test
+    void validateClient_refuseLePersonnel() {
+        String admin = generateToken("ADMIN", false, Instant.now().plusSeconds(300), SECRET);
+        org.springframework.web.server.ResponseStatusException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> validator.validateClient("Bearer " + admin));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatusCode());
+    }
 }

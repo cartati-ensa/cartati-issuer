@@ -235,6 +235,25 @@ class OtpSubmissionTest {
     }
 
     @Test
+    void ownerSeesPendingOtpsWithoutReference_othersSeeNothing_expiredDisappear() {
+        UUID transactionId = startOtpPending();
+
+        java.util.List<CardholderPendingOtpResponse> pending = authorizationService.pendingOtpsForOwner(OWNER);
+        assertThat(pending).hasSize(1);
+        CardholderPendingOtpResponse item = pending.get(0);
+        assertThat(item.transactionId()).isEqualTo(transactionId);
+        assertThat(item.amountCents()).isEqualTo(7_000L);
+        assertThat(item.currency()).isEqualTo("MAD");
+        assertThat(item.maskedPan()).isEqualTo("400000******7890");
+        assertThat(item.otp()).isEqualTo(currentOtp(transactionId));
+
+        assertThat(authorizationService.pendingOtpsForOwner(UUID.randomUUID())).isEmpty();
+
+        clock.advance(Duration.ofMinutes(6));
+        assertThat(authorizationService.pendingOtpsForOwner(OWNER)).isEmpty();
+    }
+
+    @Test
     void sweeperReleasesAbandonedOtpOnceWithoutDoubleRelease() {
         UUID transactionId = startOtpPending();
         clock.advance(Duration.ofMinutes(6));

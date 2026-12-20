@@ -1,6 +1,10 @@
 
 
 spring:
+  # Les tests H2 construisent le schéma via Hibernate (create-drop) ; les migrations Flyway (SQL PostgreSQL)
+  # sont vérifiées par les tests Testcontainers dédiés (Postgres*MigrationTest).
+  flyway:
+    enabled: false
   datasource:
     url: jdbc:h2:mem:issuer;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa

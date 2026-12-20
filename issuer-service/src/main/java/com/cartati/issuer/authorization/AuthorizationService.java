@@ -9,6 +9,7 @@ import com.cartati.issuer.card.CardStatus;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -191,6 +192,25 @@ public class AuthorizationService {
             String otp = otpService.reveal(record.getOtpSecret(), transactionId);
             return new CardholderOtpResponse(otp, record.getOtpExpiresAt());
         });
+    }
+
+    /**
+     * CFL-48 : codes en attente pour le porteur authentifié (application de la banque). Uniquement ses
+     * propres paiements non expirés ; le code n'est jamais journalisé.
+     */
+    public List<CardholderPendingOtpResponse> pendingOtpsForOwner(UUID userId) {
+        return transactionTemplate.execute(status -> recordRepository
+                .findPendingOtpForOwner(userId, clock.instant())
+                .stream()
+                .filter(record -> record.getOtpSecret() != null)
+                .map(record -> new CardholderPendingOtpResponse(
+                        record.getTransactionId(),
+                        record.getAmount().movePointRight(2).longValueExact(),
+                        record.getCard().getAccount().getCurrency(),
+                        record.getCard().getMaskedPan(),
+                        otpService.reveal(record.getOtpSecret(), record.getTransactionId()),
+                        record.getOtpExpiresAt()))
+                .toList());
     }
 
     private AuthorizationResponse refusePending(
