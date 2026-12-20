@@ -154,7 +154,9 @@ public class AuthorizationService {
             if (record.isPendingOtp() && record.isOtpExpired(clock.instant())) {
                 return refusePending(record, AuthorizationRefusalReason.OTP_INVALID, "OTP expiré");
             }
-            return record.toResponse();
+            // CFL-50 : lecture de l'état courant (reflète CAPTUREE/REMBOURSEE), distincte du rejeu
+            // de la décision finale d'autorisation/OTP assuré par toResponse().
+            return record.toStateResponse();
         });
     }
 

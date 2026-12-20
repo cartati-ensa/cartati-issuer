@@ -1,0 +1,35 @@
+description: |
+  CFL-50. B -> C : remboursement partiel d'un paiement capture. Reponse 200 OperationResponse avec
+  operationId (propre au remboursement), result SUCCESS, transactionStatus CAPTUREE (cumul < capture),
+  refundedAmountCents = cumul au moment de l'operation.
+request:
+  method: POST
+  url: /api/v1/refunds
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "cccc0005-0000-0000-0000-000000000005"
+  body:
+    operationId: "dddd0001-0000-0000-0000-000000000001"
+    transactionId: "cccc0005-0000-0000-0000-000000000005"
+    amountCents: 3000
+    reason: "demande client"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    transactionId: "cccc0005-0000-0000-0000-000000000005"
+    operationId: "dddd0001-0000-0000-0000-000000000001"
+    result: "SUCCESS"
+    transactionStatus: "CAPTUREE"
+    capturedAmountCents: 8000
+    refundedAmountCents: 3000
+    respondedAt: "2026-12-14T10:15:31Z"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/json.*"
+    body:
+      - path: $.respondedAt
+        type: by_regex
+        value: "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z"

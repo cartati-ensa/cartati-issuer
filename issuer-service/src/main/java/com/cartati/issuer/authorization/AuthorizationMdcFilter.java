@@ -20,7 +20,10 @@ public class AuthorizationMdcFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/v1/authorizations");
+        String uri = request.getRequestURI();
+        return !(uri.startsWith("/api/v1/authorizations")
+                || uri.startsWith("/api/v1/captures")
+                || uri.startsWith("/api/v1/refunds"));
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.MissingAuthorizationCvvException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
 import com.cartati.issuer.authorization.UnmappedAuthorizationOutcomeException;
+import com.cartati.issuer.settlement.AmountExceededException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.time.Instant;
@@ -76,6 +77,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleInvalidTransactionState(InvalidTransactionStateException ex) {
         ProblemDetail problem = problem(HttpStatus.CONFLICT, "Invalid state", ex.getMessage());
         problem.setProperty("code", "INVALID_STATE");
+        problem.setProperty("transactionId", ex.getTransactionId());
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(AmountExceededException.class)
+    ProblemDetail handleAmountExceeded(AmountExceededException ex) {
+        ProblemDetail problem = problem(HttpStatus.CONFLICT, "Amount exceeded", ex.getMessage());
+        problem.setProperty("code", "AMOUNT_EXCEEDED");
         problem.setProperty("transactionId", ex.getTransactionId());
         problem.setProperty("timestamp", Instant.now());
         return problem;

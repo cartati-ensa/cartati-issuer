@@ -1,0 +1,27 @@
+description: |
+  CFL-50. B -> C : capture d'une transaction inconnue. Rejet 404 application/problem+json,
+  code TRANSACTION_NOT_FOUND.
+request:
+  method: POST
+  url: /api/v1/captures
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "cccc0003-0000-0000-0000-000000000003"
+  body:
+    transactionId: "cccc0003-0000-0000-0000-000000000003"
+    amountCents: 5000
+response:
+  status: 404
+  headers:
+    Content-Type: application/problem+json
+  body:
+    code: "TRANSACTION_NOT_FOUND"
+    transactionId: "cccc0003-0000-0000-0000-000000000003"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.code
+        type: by_regex
+        value: "TRANSACTION_NOT_FOUND"

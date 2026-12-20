@@ -1,0 +1,27 @@
+description: |
+  CFL-50. B -> C : capture d'un montant superieur a l'autorise. Rejet 409 application/problem+json,
+  code AMOUNT_EXCEEDED, transactionId renseigne.
+request:
+  method: POST
+  url: /api/v1/captures
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "cccc0002-0000-0000-0000-000000000002"
+  body:
+    transactionId: "cccc0002-0000-0000-0000-000000000002"
+    amountCents: 20000
+response:
+  status: 409
+  headers:
+    Content-Type: application/problem+json
+  body:
+    code: "AMOUNT_EXCEEDED"
+    transactionId: "cccc0002-0000-0000-0000-000000000002"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.code
+        type: by_regex
+        value: "AMOUNT_EXCEEDED"
