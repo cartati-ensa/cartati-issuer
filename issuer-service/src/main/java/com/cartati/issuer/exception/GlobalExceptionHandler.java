@@ -33,6 +33,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "Compte introuvable", ex.getMessage());
     }
 
+    @ExceptionHandler(AccountAlreadyExistsException.class)
+    ProblemDetail handleAccountAlreadyExists(AccountAlreadyExistsException ex) {
+        return problem(HttpStatus.CONFLICT, "Compte déjà existant", ex.getMessage());
+    }
+
     @ExceptionHandler(AccountNotActiveException.class)
     ProblemDetail handleAccountNotActive(AccountNotActiveException ex) {
         return problem(HttpStatus.CONFLICT, "Compte non actif", ex.getMessage());

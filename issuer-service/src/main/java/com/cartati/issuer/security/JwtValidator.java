@@ -1,4 +1,3 @@
-
 package com.cartati.issuer.security;
 
 import io.jsonwebtoken.Claims;
@@ -11,10 +10,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Vérifie le JWT émis par le socle (user-service) : signature, expiration, claims obligatoires,
+ * mot de passe provisoire déjà changé, puis le rôle attendu.
+ */
 @Component
 public class JwtValidator {
+
+    /** Rôles du personnel de la banque autorisés à gérer comptes et cartes. */
+    private static final Set<String> STAFF_ROLES = Set.of("ADMIN", "AGENT");
 
     private final JwtProperties properties;
 
@@ -22,8 +29,17 @@ public class JwtValidator {
         this.properties = properties;
     }
 
+    /** Porteur (rôle CLIENT) : consultation OTP, opposition de sa propre carte. */
     public UUID validateClient(String authorization) {
+        return validate(authorization, Set.of("CLIENT"), "Operation reservee aux clients");
+    }
 
+    /** Personnel de la banque (ADMIN ou AGENT) : création de comptes et émission de cartes. */
+    public UUID validateStaff(String authorization) {
+        return validate(authorization, STAFF_ROLES, "Operation reservee au personnel de la banque");
+    }
+
+    private UUID validate(String authorization, Set<String> allowedRoles, String forbiddenMessage) {
         if (authorization == null
                 || !authorization.startsWith("Bearer ")) {
             throw new ResponseStatusException(
@@ -40,7 +56,6 @@ public class JwtValidator {
         }
 
         String token = authorization.substring(7);
-
         Claims claims;
         UUID userId;
 
@@ -66,16 +81,16 @@ public class JwtValidator {
 
         } catch (JwtException | IllegalArgumentException |
                  NullPointerException e) {
-
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Token JWT invalide ou expire");
         }
 
-        if (!"CLIENT".equals(claims.get("role"))) {
+        Object role = claims.get("role");
+        if (!(role instanceof String roleName) || !allowedRoles.contains(roleName)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Operation reservee aux clients");
+                    forbiddenMessage);
         }
 
         if (!Boolean.FALSE.equals(
