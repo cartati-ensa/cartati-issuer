@@ -5,7 +5,8 @@
 #   - un porteur CLIENT dans le socle (user-service), avec son mot de passe définitif ;
 #   - 3 comptes émetteur rattachés à ce porteur : normal (5 000 MAD), solde faible (20 MAD), opposition (1 000 MAD) ;
 #   - une carte DEBIT par compte créé ; la carte du 3e compte est mise en opposition par le porteur.
-# Les numéros de carte et CVV sont affichés UNE SEULE FOIS : notez-les (pas dans le dépôt, pas sur WhatsApp).
+# Les numéros de carte et CVV ne sont affichés qu'une fois par l'émetteur : le script les recopie aussi dans
+# ~/cartati-demo-cards.txt sur la VM (lisible par vous seul, chmod 600). Jamais dans le dépôt ni sur WhatsApp.
 #
 # Idempotent : un compte qui existe déjà est seulement rattaché au porteur, sans nouvelle carte.
 #
@@ -143,10 +144,20 @@ else
   echo "  rien à faire (compte déjà existant)"
 fi
 
-echo "== 5/5 Résumé — à noter maintenant, ces données ne seront plus affichées"
-if [ -n "$CARDS_OUT" ]; then printf '%s' "$CARDS_OUT"; else echo "  aucune nouvelle carte (comptes déjà créés)"; fi
+echo "== 5/5 Résumé"
+CARDS_FILE="$HOME/cartati-demo-cards.txt"
+if [ -n "$CARDS_OUT" ]; then
+  printf '%s' "$CARDS_OUT"
+  ( umask 077
+    { echo "# Cartes de démonstration CARTATI — créées le $(date '+%Y-%m-%d %H:%M') — porteur $DEMO_CLIENT_PHONE"
+      printf '%s' "$CARDS_OUT"; } >> "$CARDS_FILE" )
+  chmod 600 "$CARDS_FILE"
+  echo "Copie gardée dans $CARDS_FILE (lisible par vous seul)."
+else
+  echo "  aucune nouvelle carte (comptes déjà créés) ; les cartes précédentes sont dans $CARDS_FILE"
+fi
 cat <<EOF
 
-OTP : le porteur ($DEMO_CLIENT_PHONE) le consulte avec otp-demo (voir otp-demo/README.md) en saisissant
-la référence de paiement affichée par la boutique à l'étape « Confirmez le paiement ».
+OTP : le porteur se connecte sur https://cartati-ensa.duckdns.org/porteur/ (téléphone $DEMO_CLIENT_PHONE et
+son mot de passe) ; ses paiements en attente et leurs codes s'y affichent automatiquement.
 EOF

@@ -30,6 +30,16 @@ public class CardholderOtpController {
         this.jwtValidator = jwtValidator;
     }
 
+    /** Paiements en attente de confirmation du porteur, avec leur code (sans saisir de référence). */
+    @GetMapping("/pending-otp")
+    public ResponseEntity<java.util.List<CardholderPendingOtpResponse>> pendingOtps(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        UUID userId = jwtValidator.validateClient(authorization);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(authorizationService.pendingOtpsForOwner(userId));
+    }
+
     @GetMapping("/{transactionId}/otp")
     public ResponseEntity<CardholderOtpResponse> getOtp(
             @PathVariable UUID transactionId,

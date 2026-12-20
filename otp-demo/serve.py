@@ -28,8 +28,8 @@ class Handler(BaseHTTPRequestHandler):
         if not target.startswith(STATIC_DIR) or not os.path.isfile(target):
             self.send_error(404)
             return
-        ctype = "text/html" if target.endswith(".html") else (
-            "application/javascript" if target.endswith(".js") else "application/octet-stream")
+        ctype = {".html": "text/html; charset=utf-8", ".js": "application/javascript",
+                 ".css": "text/css"}.get(os.path.splitext(target)[1], "application/octet-stream")
         with open(target, "rb") as fh:
             data = fh.read()
         self.send_response(200)

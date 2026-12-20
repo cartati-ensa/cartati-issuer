@@ -3,52 +3,67 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CARTATI — Application porteur (démo OTP CFL-48)</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 460px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
-    h1 { font-size: 1.2rem; }
-    label { display: block; margin: .6rem 0 .2rem; font-size: .9rem; }
-    input { width: 100%; padding: .5rem; box-sizing: border-box; font-size: 1rem; }
-    button { margin-top: 1rem; padding: .6rem 1rem; font-size: 1rem; cursor: pointer; }
-    .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-top: 1rem; }
-    .otp { font-size: 2rem; letter-spacing: .4rem; font-weight: 700; }
-    .muted { color: #666; font-size: .85rem; }
-    .error { color: #b00020; }
-    .hidden { display: none; }
-    .row { display: flex; justify-content: space-between; align-items: center; }
-  </style>
+  <meta name="referrer" content="no-referrer" />
+  <title>Atlas Banque — Mon espace</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <h1>Application porteur — démo OTP (CFL-48)</h1>
-  <p class="muted">
-    Démo isolée. Le porteur consulte ici le code à usage unique, puis le saisit dans le parcours de
-    paiement de la boutique. Le code n'est jamais transmis automatiquement au marchand.
-  </p>
+  <header class="bar">
+    <span class="brand"><span class="mark" aria-hidden="true"></span>Atlas Banque</span>
+    <button id="logout-btn" class="link hidden" type="button">Se déconnecter</button>
+  </header>
 
-  <section id="login-view" class="card">
-    <h2>Connexion</h2>
-    <label for="phone">Numéro de téléphone</label>
-    <input id="phone" autocomplete="off" />
-    <label for="password">Mot de passe</label>
-    <input id="password" type="password" autocomplete="off" />
-    <button id="login-btn">Se connecter</button>
-    <p id="login-error" class="error"></p>
-  </section>
+  <main>
+    <section id="login-view" class="panel" aria-labelledby="login-title">
+      <h1 id="login-title">Mon espace</h1>
+      <p class="muted">Connectez-vous pour confirmer vos paiements en ligne.</p>
+      <form id="login-form" novalidate>
+        <label for="phone">Numéro de téléphone</label>
+        <input id="phone" inputmode="tel" autocomplete="username" placeholder="06 12 34 56 78" required />
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password" autocomplete="current-password" required />
+        <button id="login-btn" class="primary" type="submit">Se connecter</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
 
-  <section id="otp-view" class="card hidden">
-    <div class="row">
-      <h2>Mon code de confirmation</h2>
-      <button id="logout-btn">Se déconnecter</button>
-    </div>
-    <label for="txid">Référence du paiement (transactionId)</label>
-    <input id="txid" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" />
-    <button id="fetch-btn">Consulter le code</button>
-    <div id="otp-result" class="hidden">
-      <p class="otp" id="otp-value"></p>
-      <p class="muted">Valable jusqu'à <span id="otp-expiry"></span></p>
-    </div>
-    <p id="otp-error" class="error"></p>
-  </section>
+    <section id="otp-view" class="hidden" aria-labelledby="otp-title">
+      <h1 id="otp-title">Paiements à confirmer</h1>
+      <p class="muted">Recopiez le code dans la page de paiement du marchand. Il n'est valable que pour ce paiement.</p>
+
+      <div id="pending-list" aria-live="polite"></div>
+      <p id="empty" class="empty">Aucun paiement en attente. Lancez un paiement en ligne : il apparaîtra ici en quelques secondes.</p>
+      <p id="poll-error" class="error" role="status"></p>
+
+      <details class="manual">
+        <summary>Rechercher avec la référence du paiement</summary>
+        <form id="lookup-form" novalidate>
+          <label for="txid">Référence du paiement</label>
+          <input id="txid" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" />
+          <button id="fetch-btn" class="secondary" type="submit">Afficher le code</button>
+        </form>
+        <p id="lookup-result" class="lookup hidden"></p>
+        <p id="otp-error" class="error" role="alert"></p>
+      </details>
+    </section>
+  </main>
+
+  <footer>Démonstration du projet CARTATI (ENSA Marrakech). Le code n'est jamais transmis au marchand par la banque.</footer>
+
+  <template id="pending-item">
+    <article class="payment">
+      <div class="payment-head">
+        <span class="amount"></span>
+        <span class="card"></span>
+      </div>
+      <p class="code" aria-label="Code de confirmation"></p>
+      <div class="payment-foot">
+        <span class="expires"></span>
+        <button class="copy secondary" type="button">Copier le code</button>
+      </div>
+      <div class="timer" aria-hidden="true"><span></span></div>
+    </article>
+  </template>
 
   <script src="app.js"></script>
 </body>
