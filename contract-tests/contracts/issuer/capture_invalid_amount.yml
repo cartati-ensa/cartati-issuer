@@ -1,0 +1,26 @@
+description: |
+  CFL-50. B -> C : capture avec amountCents = 0 (invalide). Rejet 400 application/problem+json,
+  code VALIDATION_ERROR, sans appel metier (controleur rejette avant le service).
+request:
+  method: POST
+  url: /api/v1/captures
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "cccc0004-0000-0000-0000-000000000004"
+  body:
+    transactionId: "cccc0004-0000-0000-0000-000000000004"
+    amountCents: 0
+response:
+  status: 400
+  headers:
+    Content-Type: application/problem+json
+  body:
+    code: "VALIDATION_ERROR"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.code
+        type: by_regex
+        value: "VALIDATION_ERROR"

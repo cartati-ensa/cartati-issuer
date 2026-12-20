@@ -155,6 +155,7 @@
                             <nameSuffixForTests>ContractVerifierTest</nameSuffixForTests>
                             <contractsDirectory>${project.basedir}/../contract-tests/contracts</contractsDirectory>
                             <failOnNoContracts>true</failOnNoContracts>
+                            <incrementalContractTests>false</incrementalContractTests>
                         </configuration>
                     </plugin>
 

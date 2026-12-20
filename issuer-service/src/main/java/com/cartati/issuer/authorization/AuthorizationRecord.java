@@ -84,6 +84,17 @@ public class AuthorizationRecord {
     @Column(name = "otp_attempts", nullable = false)
     private int otpAttempts = 0;
 
+    /**
+     * CFL-50 : montant réellement capturé (débité), fixé une seule fois à la capture. Distinct du
+     * montant autorisé {@link #amount}, jamais écrasé. Null tant que la transaction n'est pas capturée.
+     */
+    @Column(name = "captured_amount", precision = 19, scale = 2)
+    private BigDecimal capturedAmount;
+
+    /** CFL-50 : cumul remboursé (0 par défaut). La transaction devient REMBOURSEE quand il égale le capturé. */
+    @Column(name = "refunded_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "card_id")
     private Card card;
@@ -201,6 +212,82 @@ public class AuthorizationRecord {
                 status,
                 declineCode,
                 authorizationCode,
+                pending,
+                pending ? otpExpiresAt : null,
+                authorizedAmountCents,
+                maskedPan,
+                message,
+                respondedAt);
+    }
+
+    /**
+     * CFL-50 : capture (AUTORISEE → CAPTUREE). On ne change <b>pas</b> {@link #outcome} : la décision
+     * d'autorisation reste AUTHORIZED (rejeu de décision et consommation de plafond préservés). Le
+     * statut courant CAPTUREE/REMBOURSEE est dérivé par {@link #currentStatus()}.
+     */
+    public void capture(BigDecimal amount) {
+        this.capturedAmount = amount;
+    }
+
+    /** CFL-50 : ajoute un remboursement au cumul (la transition vers REMBOURSEE est dérivée). */
+    public void refund(BigDecimal amount) {
+        this.refundedAmount = this.refundedAmount.add(amount);
+    }
+
+    public boolean isCaptured() {
+        return capturedAmount != null;
+    }
+
+    public boolean isFullyRefunded() {
+        return capturedAmount != null && refundedAmount.compareTo(capturedAmount) == 0;
+    }
+
+    public BigDecimal getCapturedAmount() {
+        return capturedAmount;
+    }
+
+    public BigDecimal getRefundedAmount() {
+        return refundedAmount;
+    }
+
+    public Long capturedAmountCents() {
+        return capturedAmount == null ? null : capturedAmount.movePointRight(2).longValueExact();
+    }
+
+    public long refundedAmountCents() {
+        return refundedAmount.movePointRight(2).longValueExact();
+    }
+
+    /**
+     * CFL-50 : statut métier courant de la transaction. Si elle est capturée, il dérive du cumul
+     * remboursé (CAPTUREE, ou REMBOURSEE quand le cumul égale le capturé) ; sinon il reflète la
+     * décision d'autorisation. Utilisé pour la lecture d'état (GET) et le statut figé des opérations.
+     */
+    public String currentStatus() {
+        if (capturedAmount != null) {
+            return refundedAmount.compareTo(capturedAmount) == 0 ? "REMBOURSEE" : "CAPTUREE";
+        }
+        return switch (outcome) {
+            case AUTHORIZED -> "AUTORISEE";
+            case REFUSED -> "REFUSEE";
+            case PENDING_OTP -> "EN_ATTENTE";
+            case PROCESSING -> throw new IllegalStateException("Authorization result is not complete");
+        };
+    }
+
+    /**
+     * CFL-50 : projection « état courant » pour le GET B→C, distincte de {@link #toResponse()} (qui
+     * rejoue la <b>décision finale</b> d'autorisation/OTP). Reflète CAPTUREE/REMBOURSEE après les
+     * opérations sans modifier la réponse de décision rejouée par les POST d'autorisation/OTP.
+     */
+    public AuthorizationResponse toStateResponse() {
+        String status = currentStatus();
+        boolean pending = outcome == AuthorizationOutcome.PENDING_OTP && capturedAmount == null;
+        return new AuthorizationResponse(
+                transactionId,
+                status,
+                declineCode,
+                "AUTORISEE".equals(status) ? authorizationCode : null,
                 pending,
                 pending ? otpExpiresAt : null,
                 authorizedAmountCents,

@@ -11,7 +11,15 @@ import com.cartati.issuer.authorization.AuthorizationChannel;
 import com.cartati.issuer.authorization.AuthorizationController;
 import com.cartati.issuer.authorization.AuthorizationResponse;
 import com.cartati.issuer.authorization.AuthorizationService;
+import com.cartati.issuer.authorization.IdempotencyConflictException;
+import com.cartati.issuer.authorization.TransactionNotFoundException;
+import com.cartati.issuer.settlement.AmountExceededException;
+import com.cartati.issuer.settlement.CaptureController;
+import com.cartati.issuer.settlement.OperationResponse;
+import com.cartati.issuer.settlement.RefundController;
+import com.cartati.issuer.settlement.SettlementService;
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import io.restassured.module.mockmvc.RestAssuredMockMvc;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -43,7 +51,7 @@ import org.springframework.test.web.servlet.ResultMatcher;
  * en cas d'échec. Les gardes transverses sur les réponses sont portées par
  * {@link ContractResponseGuards}.
  */
-@WebMvcTest(AuthorizationController.class)
+@WebMvcTest({AuthorizationController.class, CaptureController.class, RefundController.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Import(AuthorizationContractBase.ContractResponseGuards.class)
 public abstract class AuthorizationContractBase {
@@ -61,11 +69,25 @@ public abstract class AuthorizationContractBase {
     private static final Instant RESPONDED_AT = Instant.parse("2026-12-14T10:15:31Z");
     private static final Instant OTP_EXPIRES_AT = Instant.parse("2026-12-14T10:20:31Z");
 
+    // CFL-50 : identifiants des contrats capture/remboursement.
+    private static final UUID CAPTURE_OK_ID = UUID.fromString("cccc0001-0000-0000-0000-000000000001");
+    private static final UUID CAPTURE_EXCEEDED_ID = UUID.fromString("cccc0002-0000-0000-0000-000000000002");
+    private static final UUID CAPTURE_NOT_FOUND_ID = UUID.fromString("cccc0003-0000-0000-0000-000000000003");
+    private static final UUID REFUND_PARTIAL_TX = UUID.fromString("cccc0005-0000-0000-0000-000000000005");
+    private static final UUID REFUND_PARTIAL_OP = UUID.fromString("dddd0001-0000-0000-0000-000000000001");
+    private static final UUID REFUND_FULL_TX = UUID.fromString("cccc0006-0000-0000-0000-000000000006");
+    private static final UUID REFUND_FULL_OP = UUID.fromString("dddd0002-0000-0000-0000-000000000002");
+    private static final UUID REFUND_CONFLICT_TX = UUID.fromString("cccc0007-0000-0000-0000-000000000007");
+    private static final UUID REFUND_CONFLICT_OP = UUID.fromString("dddd0003-0000-0000-0000-000000000003");
+
     @Autowired
     private MockMvc mockMvc;
 
     @MockBean
     private AuthorizationService authorizationService;
+
+    @MockBean
+    private SettlementService settlementService;
 
     @BeforeEach
     void setUp() {
@@ -124,6 +146,36 @@ public abstract class AuthorizationContractBase {
                 OTP_STATE_EXPIRED_ID, "REFUSEE", "OTP_INVALIDE", null, false, null, null, MASKED_PAN, "OTP expiré",
                 RESPONDED_AT);
         when(authorizationService.getState(OTP_STATE_EXPIRED_ID)).thenReturn(otpStateExpired);
+
+        // CFL-50 : stubs capture/remboursement (interface prouvée ici ; la politique financière réelle
+        // est prouvée par les tests métier et PostgreSQL). operationId nul pour une capture.
+        OperationResponse captureOk = new OperationResponse(
+                CAPTURE_OK_ID, null, "SUCCESS", null, "CAPTUREE", 8_000L, null, null, RESPONDED_AT);
+        when(settlementService.capture(argThat(request ->
+                request != null
+                        && CAPTURE_OK_ID.equals(request.transactionId())
+                        && Long.valueOf(8_000L).equals(request.amountCents()))))
+                .thenReturn(captureOk);
+        when(settlementService.capture(argThat(request ->
+                request != null && CAPTURE_EXCEEDED_ID.equals(request.transactionId()))))
+                .thenThrow(new AmountExceededException(CAPTURE_EXCEEDED_ID));
+        when(settlementService.capture(argThat(request ->
+                request != null && CAPTURE_NOT_FOUND_ID.equals(request.transactionId()))))
+                .thenThrow(new TransactionNotFoundException(CAPTURE_NOT_FOUND_ID));
+
+        OperationResponse refundPartial = new OperationResponse(
+                REFUND_PARTIAL_TX, REFUND_PARTIAL_OP, "SUCCESS", null, "CAPTUREE", 8_000L, 3_000L, null, RESPONDED_AT);
+        when(settlementService.refund(argThat(request ->
+                request != null && REFUND_PARTIAL_OP.equals(request.operationId()))))
+                .thenReturn(refundPartial);
+        OperationResponse refundFull = new OperationResponse(
+                REFUND_FULL_TX, REFUND_FULL_OP, "SUCCESS", null, "REMBOURSEE", 8_000L, 8_000L, null, RESPONDED_AT);
+        when(settlementService.refund(argThat(request ->
+                request != null && REFUND_FULL_OP.equals(request.operationId()))))
+                .thenReturn(refundFull);
+        when(settlementService.refund(argThat(request ->
+                request != null && REFUND_CONFLICT_OP.equals(request.operationId()))))
+                .thenThrow(new IdempotencyConflictException(REFUND_CONFLICT_TX));
     }
 
     /**
@@ -135,35 +187,56 @@ public abstract class AuthorizationContractBase {
     static class ContractResponseGuards {
 
         @Bean
-        MockMvcBuilderCustomizer contractResponseGuards(AuthorizationService authorizationService) {
+        MockMvcBuilderCustomizer contractResponseGuards(
+                AuthorizationService authorizationService, SettlementService settlementService) {
             return builder -> builder
                     .alwaysExpect(jsonPath("$..pan").doesNotHaveJsonPath())
                     .alwaysExpect(jsonPath("$..cvv").doesNotHaveJsonPath())
                     .alwaysExpect(jsonPath("$..otp").doesNotHaveJsonPath())
-                    .alwaysExpect(businessInvariants(authorizationService));
+                    .alwaysExpect(businessInvariants(authorizationService, settlementService));
         }
 
-        private static ResultMatcher businessInvariants(AuthorizationService authorizationService) {
+        private static ResultMatcher businessInvariants(
+                AuthorizationService authorizationService, SettlementService settlementService) {
             return result -> {
                 if (result.getResponse().getStatus() == 400) {
-                    verifyNoInteractions(authorizationService);
+                    // Rejet de validation : aucun appel métier (autorisation ou règlement) avant le service.
+                    verifyNoInteractions(authorizationService, settlementService);
                     return;
                 }
                 String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
                 if (body == null || body.isBlank()) {
                     return;
                 }
-                Object status = JsonPath.read(body, "$.status");
-                if ("AUTORISEE".equals(status)) {
-                    jsonPath("$.declineCode").doesNotExist().match(result);
-                } else if ("REFUSEE".equals(status)) {
-                    jsonPath("$.authorizationCode").doesNotExist().match(result);
-                } else if ("EN_ATTENTE".equals(status)) {
-                    // CFL-48 : attente OTP -> ni authorizationCode ni declineCode
-                    jsonPath("$.authorizationCode").doesNotExist().match(result);
+                // Décision d'autorisation : $.status est une chaîne métier (AuthorizationResponse).
+                Object status = readOrNull(body, "$.status");
+                if (status instanceof String authStatus) {
+                    if ("AUTORISEE".equals(authStatus)) {
+                        jsonPath("$.declineCode").doesNotExist().match(result);
+                    } else if ("REFUSEE".equals(authStatus)) {
+                        jsonPath("$.authorizationCode").doesNotExist().match(result);
+                    } else if ("EN_ATTENTE".equals(authStatus)) {
+                        // CFL-48 : attente OTP -> ni authorizationCode ni declineCode
+                        jsonPath("$.authorizationCode").doesNotExist().match(result);
+                        jsonPath("$.declineCode").doesNotExist().match(result);
+                    }
+                    return;
+                }
+                // CFL-50 : opération de règlement (OperationResponse) -> invariants propres : un succès
+                // ne porte pas de declineCode. On ne réutilise pas les invariants d'autorisation.
+                if (readOrNull(body, "$.transactionStatus") instanceof String
+                        && "SUCCESS".equals(readOrNull(body, "$.result"))) {
                     jsonPath("$.declineCode").doesNotExist().match(result);
                 }
             };
+        }
+
+        private static Object readOrNull(String body, String path) {
+            try {
+                return JsonPath.read(body, path);
+            } catch (PathNotFoundException exception) {
+                return null;
+            }
         }
     }
 }

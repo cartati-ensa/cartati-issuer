@@ -1,0 +1,28 @@
+description: |
+  CFL-50. B -> C : operationId de remboursement reutilise avec une demande differente. Rejet 409
+  application/problem+json, code IDEMPOTENCY_CONFLICT, sans second effet financier.
+request:
+  method: POST
+  url: /api/v1/refunds
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "cccc0007-0000-0000-0000-000000000007"
+  body:
+    operationId: "dddd0003-0000-0000-0000-000000000003"
+    transactionId: "cccc0007-0000-0000-0000-000000000007"
+    amountCents: 4000
+response:
+  status: 409
+  headers:
+    Content-Type: application/problem+json
+  body:
+    code: "IDEMPOTENCY_CONFLICT"
+    transactionId: "cccc0007-0000-0000-0000-000000000007"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.code
+        type: by_regex
+        value: "IDEMPOTENCY_CONFLICT"
