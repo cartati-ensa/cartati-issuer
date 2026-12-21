@@ -124,8 +124,9 @@ public class AuthorizationService {
             throw new InvalidTransactionStateException(transactionId);
         }
 
-        if (record.isOtpExpired(clock.instant())) {
-            return refusePending(record, AuthorizationRefusalReason.OTP_INVALID, "OTP expiré");
+        AuthorizationRefusalReason expiry = pendingExpiryReason(record, clock.instant());
+        if (expiry != null) {
+            return refusePending(record, expiry, expiryMessage(expiry));
         }
 
         if (otpService.matches(record.getOtpSecret(), otp, transactionId)) {
@@ -152,6 +153,15 @@ public class AuthorizationService {
                 ? null
                 : accountRepository.findByIdForUpdate(lockedCard.getAccount().getId()).orElse(null);
 
+        // CFL-53 : carte virtuelle expirée entre-temps (échéance franchie entre le contrôle initial et
+        // ce point, le temps d'acquérir les verrous). On refuse en respectant la MÊME règle que la
+        // soumission/le GET/le balayage : première échéance chronologique (OTP vs carte) ; égalité ->
+        // CARTE_EXPIREE. Réservation libérée une seule fois.
+        Instant now = clock.instant();
+        if (lockedCard != null && lockedCard.isVirtualExpired(now)) {
+            AuthorizationRefusalReason expiry = pendingExpiryReason(record, now);
+            return refusePending(record, expiry, expiryMessage(expiry));
+        }
         AuthorizationRefusalReason refusal = businessRefusalReason(lockedCard, account);
         if (refusal != null) {
             return refusePending(record, refusal, businessRefusalMessage(refusal));
@@ -170,8 +180,11 @@ public class AuthorizationService {
         return transactionTemplate.execute(status -> {
             AuthorizationRecord record = recordRepository.findByTransactionIdForUpdate(transactionId)
                     .orElseThrow(() -> new TransactionNotFoundException(transactionId));
-            if (record.isPendingOtp() && record.isOtpExpired(clock.instant())) {
-                return refusePending(record, AuthorizationRefusalReason.OTP_INVALID, "OTP expiré");
+            if (record.isPendingOtp()) {
+                AuthorizationRefusalReason expiry = pendingExpiryReason(record, clock.instant());
+                if (expiry != null) {
+                    return refusePending(record, expiry, expiryMessage(expiry));
+                }
             }
             // CFL-50 : lecture de l'état courant (reflète CAPTUREE/REMBOURSEE), distincte du rejeu
             // de la décision finale d'autorisation/OTP assuré par toResponse().
@@ -186,10 +199,15 @@ public class AuthorizationService {
     public void expireDueOtp(UUID transactionId) {
         transactionTemplate.executeWithoutResult(status -> {
             AuthorizationRecord record = recordRepository.findByTransactionIdForUpdate(transactionId).orElse(null);
-            if (record == null || !record.isPendingOtp() || !record.isOtpExpired(clock.instant())) {
+            if (record == null || !record.isPendingOtp()) {
                 return;
             }
-            refusePending(record, AuthorizationRefusalReason.OTP_INVALID, "OTP expiré");
+            // CFL-53 : traite aussi l'expiration de la carte virtuelle ; la première échéance dépassée prime.
+            AuthorizationRefusalReason expiry = pendingExpiryReason(record, clock.instant());
+            if (expiry == null) {
+                return;
+            }
+            refusePending(record, expiry, expiryMessage(expiry));
         });
     }
 
@@ -232,6 +250,33 @@ public class AuthorizationService {
                         otpService.reveal(record.getOtpSecret(), record.getTransactionId()),
                         record.getOtpExpiresAt()))
                 .toList());
+    }
+
+    /**
+     * CFL-53 : refus applicable à une transaction EN_ATTENTE d'OTP selon ses deux échéances (OTP et
+     * carte virtuelle), ou {@code null} si aucune n'est atteinte à {@code now}. La <b>première échéance
+     * dépassée</b> (instant le plus tôt) détermine le refus ; à égalité, CARTE_EXPIREE prime. Quand une
+     * seule échéance est atteinte, c'est nécessairement la plus tôt, donc la même règle s'applique.
+     * Règle identique pour la soumission, la lecture d'état et le balayage.
+     */
+    private AuthorizationRefusalReason pendingExpiryReason(AuthorizationRecord record, Instant now) {
+        boolean otpExpired = record.isOtpExpired(now);
+        Card card = record.getCard();
+        boolean cardExpired = card != null && card.isVirtualExpired(now);
+        if (!otpExpired && !cardExpired) {
+            return null;
+        }
+        if (otpExpired && cardExpired) {
+            // virtualExpiresAt <= otpExpiresAt -> CARTE_EXPIREE ; sinon OTP_INVALIDE.
+            return card.getVirtualExpiresAt().isAfter(record.getOtpExpiresAt())
+                    ? AuthorizationRefusalReason.OTP_INVALID
+                    : AuthorizationRefusalReason.CARD_EXPIRED;
+        }
+        return cardExpired ? AuthorizationRefusalReason.CARD_EXPIRED : AuthorizationRefusalReason.OTP_INVALID;
+    }
+
+    private static String expiryMessage(AuthorizationRefusalReason reason) {
+        return reason == AuthorizationRefusalReason.CARD_EXPIRED ? "Carte virtuelle expirée" : "OTP expiré";
     }
 
     private AuthorizationResponse refusePending(

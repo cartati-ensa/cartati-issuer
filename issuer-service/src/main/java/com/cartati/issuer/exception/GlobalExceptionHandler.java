@@ -57,6 +57,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Type de carte non supporté", ex.getMessage());
     }
 
+    @ExceptionHandler(VirtualCardCurrencyException.class)
+    ProblemDetail handleVirtualCardCurrency(VirtualCardCurrencyException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Devise du compte non éligible", ex.getMessage());
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
         ProblemDetail problem = problem(
