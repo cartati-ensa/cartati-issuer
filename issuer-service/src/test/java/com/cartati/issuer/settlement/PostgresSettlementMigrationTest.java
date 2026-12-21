@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * CFL-50 : parcours de migration V6 (capture/remboursement) sur PostgreSQL réel. Nécessite Docker ;
+ * CFL-49/50 : parcours des migrations de règlement sur PostgreSQL réel. Nécessite Docker ;
  * sans Docker le test est ignoré. Vérifie la mise à niveau d'un schéma existant (ajout des colonnes
  * de montants, création de la table d'opérations et de sa contrainte d'unicité) et l'absence d'effet
  * sur une base vierge.
@@ -32,7 +32,7 @@ class PostgresSettlementMigrationTest {
     }
 
     @Test
-    void v6_ajoute_les_montants_et_la_table_des_operations_sur_un_schema_existant() throws Exception {
+    void v7_ajoute_les_champs_de_reversal_et_supporte_les_reponses_de_operation() throws Exception {
         // 1. Schéma représentatif d'avant CFL-50 (authorization_records sans captured/refunded).
         try (Connection c = connect(); Statement s = c.createStatement()) {
             s.execute("""
@@ -50,7 +50,7 @@ class PostgresSettlementMigrationTest {
                     + "VALUES ('" + UUID.randomUUID() + "', 'AUTHORIZED', 100.00)");
         }
 
-        // 2. Migrations (V1..V6).
+        // 2. Migrations (V1..V7).
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .baselineOnMigrate(true)
@@ -70,6 +70,21 @@ class PostgresSettlementMigrationTest {
             }
 
             // 3b. Table d'opérations utilisable.
+            try (ResultSet r = s.executeQuery("""
+                    SELECT character_maximum_length
+                    FROM information_schema.columns
+                    WHERE table_name = 'payment_operations' AND column_name = 'result'
+                    """)) {
+                assertThat(r.next()).isTrue();
+                assertThat(r.getInt(1)).isEqualTo(32);
+            }
+            try (ResultSet r = s.executeQuery("""
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_name = 'authorization_records' AND column_name = 'cancelled_at'
+                    """)) {
+                assertThat(r.next()).isTrue();
+            }
             UUID captureKey = UUID.randomUUID();
             s.execute("INSERT INTO payment_operations "
                     + "(operation_type, idempotency_key, transaction_id, amount, transaction_status, result, responded_at) "
@@ -85,11 +100,15 @@ class PostgresSettlementMigrationTest {
             s.execute("INSERT INTO payment_operations "
                     + "(operation_type, idempotency_key, transaction_id, amount, transaction_status, result, responded_at) "
                     + "VALUES ('REFUND', '" + captureKey + "', '" + UUID.randomUUID() + "', 30.00, 'CAPTUREE', 'SUCCESS', now())");
+            s.execute("INSERT INTO payment_operations "
+                    + "(operation_type, idempotency_key, transaction_id, amount, transaction_status, result, responded_at) "
+                    + "VALUES ('REVERSAL', '" + UUID.randomUUID() + "', '" + UUID.randomUUID()
+                    + "', 0.00, 'ANNULEE', 'NOTHING_TO_REVERSE', now())");
         }
     }
 
     @Test
-    void v6_sans_effet_sur_une_base_vide() {
+    void migrations_de_reglement_sans_effet_sur_une_base_vide() {
         Flyway flyway = Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .schemas("vide_cfl50")

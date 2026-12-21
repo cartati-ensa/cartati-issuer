@@ -27,7 +27,9 @@ class AuthorizationMdcFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/authorizations", "/api/v1/captures", "/api/v1/refunds"})
+    @ValueSource(strings = {
+        "/api/v1/authorizations", "/api/v1/captures", "/api/v1/refunds", "/api/v1/reversals"
+    })
     void paymentRoutesExposeCorrelationDuringRequestAndCleanItAfterward(String uri) throws Exception {
         MockHttpServletRequest request = request(uri);
         AtomicBoolean called = new AtomicBoolean();
@@ -44,7 +46,7 @@ class AuthorizationMdcFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/v1/captures", "/api/v1/refunds"})
+    @ValueSource(strings = {"/api/v1/captures", "/api/v1/refunds", "/api/v1/reversals"})
     void failedPaymentRequestStillCleansCorrelation(String uri) {
         assertThatThrownBy(() -> filter.doFilter(request(uri), new MockHttpServletResponse(), (req, res) -> {
             assertThat(MDC.get("transactionId")).isEqualTo(TRANSACTION_ID);

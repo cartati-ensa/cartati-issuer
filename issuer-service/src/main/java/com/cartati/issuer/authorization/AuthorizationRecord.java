@@ -95,6 +95,9 @@ public class AuthorizationRecord {
     @Column(name = "refunded_amount", nullable = false, precision = 19, scale = 2)
     private BigDecimal refundedAmount = BigDecimal.ZERO;
 
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "card_id")
     private Card card;
@@ -190,7 +193,21 @@ public class AuthorizationRecord {
     }
 
     public boolean isPendingOtp() {
-        return outcome == AuthorizationOutcome.PENDING_OTP;
+        return outcome == AuthorizationOutcome.PENDING_OTP && cancelledAt == null;
+    }
+
+    /** Records a reversal without replacing the original authorization decision used for idempotent replay. */
+    public void cancel(Instant cancelledAt) {
+        this.cancelledAt = cancelledAt;
+        clearOtpSecret();
+    }
+
+    public boolean isCancelled() {
+        return cancelledAt != null;
+    }
+
+    public Instant getCancelledAt() {
+        return cancelledAt;
     }
 
     public void setMaskedPan(String maskedPan) {
@@ -264,6 +281,9 @@ public class AuthorizationRecord {
      * décision d'autorisation. Utilisé pour la lecture d'état (GET) et le statut figé des opérations.
      */
     public String currentStatus() {
+        if (cancelledAt != null) {
+            return "ANNULEE";
+        }
         if (capturedAmount != null) {
             return refundedAmount.compareTo(capturedAmount) == 0 ? "REMBOURSEE" : "CAPTUREE";
         }
@@ -282,7 +302,7 @@ public class AuthorizationRecord {
      */
     public AuthorizationResponse toStateResponse() {
         String status = currentStatus();
-        boolean pending = outcome == AuthorizationOutcome.PENDING_OTP && capturedAmount == null;
+        boolean pending = isPendingOtp() && capturedAmount == null;
         return new AuthorizationResponse(
                 transactionId,
                 status,

@@ -19,6 +19,7 @@ public class DeclineCodeMapper {
         codes.put(AuthorizationRefusalReason.OTP_INVALID, "OTP_INVALIDE");
         codes.put(AuthorizationRefusalReason.CONFIRMED_FRAUD, "SUSPICION_FRAUDE");
         codes.put(AuthorizationRefusalReason.INVALID_TOKEN_OR_CRYPTOGRAM, "SUSPICION_FRAUDE");
+        codes.put(AuthorizationRefusalReason.BANK_UNAVAILABLE, "BANQUE_INDISPONIBLE");
         // Carte inconnue, annulée ou compte inactif : la carte n'est pas utilisable → CARTE_BLOQUEE
         codes.put(AuthorizationRefusalReason.CARD_NOT_FOUND, "CARTE_BLOQUEE");
         codes.put(AuthorizationRefusalReason.CARD_CANCELLED, "CARTE_BLOQUEE");

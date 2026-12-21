@@ -129,6 +129,24 @@ public class AuthorizationProcessor {
         return record.toResponse();
     }
 
+    /** Refuses an authorization that arrived after a reversal was committed for its transaction ID. */
+    public AuthorizationResponse refuseAfterReversal(AuthorizationRequest request, String fingerprint) {
+        Instant processedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        AuthorizationRecord record = new AuthorizationRecord(
+                request.transactionId(),
+                fingerprint,
+                BigDecimal.valueOf(request.amountCents(), 2),
+                request.currency(),
+                request.requestedAt(),
+                processedAt,
+                maskPan(request.pan()));
+        String code = declineCodeMapper.codeFor(AuthorizationRefusalReason.BANK_UNAVAILABLE)
+                .orElseThrow(() -> unmapped(request.transactionId(), AuthorizationRefusalReason.BANK_UNAVAILABLE));
+        record.completeRefusal(code, "Authorization arrived after reversal", null);
+        authorizationRecordRepository.saveAndFlush(record);
+        return record.toResponse();
+    }
+
     private AuthorizationResponse refuse(
             AuthorizationRecord record,
             java.util.UUID transactionId,

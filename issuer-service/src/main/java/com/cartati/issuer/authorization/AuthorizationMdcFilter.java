@@ -23,7 +23,8 @@ public class AuthorizationMdcFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         return !(uri.startsWith("/api/v1/authorizations")
                 || uri.startsWith("/api/v1/captures")
-                || uri.startsWith("/api/v1/refunds"));
+                || uri.startsWith("/api/v1/refunds")
+                || uri.startsWith("/api/v1/reversals"));
     }
 
     @Override
