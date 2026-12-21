@@ -19,6 +19,8 @@ class DeclineCodeMapperTest {
         assertThat(mapper.codeFor(AuthorizationRefusalReason.CONFIRMED_FRAUD)).contains("SUSPICION_FRAUDE");
         assertThat(mapper.codeFor(AuthorizationRefusalReason.INVALID_TOKEN_OR_CRYPTOGRAM))
                 .contains("SUSPICION_FRAUDE");
+        assertThat(mapper.codeFor(AuthorizationRefusalReason.BANK_UNAVAILABLE))
+                .contains("BANQUE_INDISPONIBLE");
     }
 
     @Test

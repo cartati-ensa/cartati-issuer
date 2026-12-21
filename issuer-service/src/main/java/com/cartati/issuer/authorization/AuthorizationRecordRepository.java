@@ -27,6 +27,7 @@ public interface AuthorizationRecordRepository extends JpaRepository<Authorizati
             select record.transactionId
             from AuthorizationRecord record
             where record.outcome = com.cartati.issuer.authorization.AuthorizationOutcome.PENDING_OTP
+              and record.cancelledAt is null
               and record.otpExpiresAt < :now
             order by record.otpExpiresAt asc
             """)
@@ -37,6 +38,7 @@ public interface AuthorizationRecordRepository extends JpaRepository<Authorizati
             from AuthorizationRecord record
             where record.card.id = :cardId
               and record.outcome in :outcomes
+              and record.cancelledAt is null
               and record.respondedAt >= :periodStart
               and record.respondedAt < :periodEnd
             """)
@@ -53,6 +55,7 @@ public interface AuthorizationRecordRepository extends JpaRepository<Authorizati
               join fetch record.card card
               join fetch card.account account
             where record.outcome = com.cartati.issuer.authorization.AuthorizationOutcome.PENDING_OTP
+              and record.cancelledAt is null
               and record.otpExpiresAt > :now
               and account.ownerUserId = :ownerUserId
             order by record.otpExpiresAt desc

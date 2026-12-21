@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * CFL-50 : réponse commune capture/remboursement du contrat B→C ({@code OperationResponse}).
+ * CFL-49/50 : réponse commune reversal/capture/remboursement du contrat B→C ({@code OperationResponse}).
  *
  * <p>{@code operationId} n'est présent que pour les remboursements ; {@code refundedAmountCents}
  * représente le <b>cumul remboursé au moment de l'opération</b>. Les champs nuls sont omis de la

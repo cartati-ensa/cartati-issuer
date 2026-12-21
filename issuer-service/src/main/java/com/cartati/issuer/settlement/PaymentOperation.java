@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * CFL-50 : trace figée d'une opération de règlement (capture/remboursement). La réponse renvoyée à
+ * CFL-49/50 : trace figée d'une opération de cycle de vie (reversal/capture/remboursement). La réponse renvoyée à
  * B est reconstruite <b>à l'identique</b> depuis cette ligne lors d'un rejeu : un remboursement
  * ultérieur ne modifie jamais rétroactivement la réponse d'une opération antérieure (les montants
  * et le statut sont des instantanés).
@@ -57,7 +57,7 @@ public class PaymentOperation {
     @Column(name = "transaction_status", nullable = false, length = 16, updatable = false)
     private String transactionStatus;
 
-    @Column(nullable = false, length = 16, updatable = false)
+    @Column(nullable = false, length = 32, updatable = false)
     private String result;
 
     @Column(name = "decline_code", length = 32, updatable = false)
@@ -140,6 +140,28 @@ public class PaymentOperation {
                 capturedAmountCents,
                 refundedAmountCents,
                 respondedAt);
+    }
+
+    /** Reversal: key = transactionId; the stored response makes retries exact and side-effect free. */
+    public static PaymentOperation reversal(
+            UUID transactionId,
+            String requestFingerprint,
+            BigDecimal amount,
+            String transactionStatus,
+            String result,
+            Instant respondedAt) {
+        PaymentOperation operation = new PaymentOperation(
+                OperationType.REVERSAL,
+                transactionId,
+                transactionId,
+                requestFingerprint,
+                amount,
+                transactionStatus,
+                null,
+                null,
+                respondedAt);
+        operation.result = result;
+        return operation;
     }
 
     public OperationResponse toResponse() {

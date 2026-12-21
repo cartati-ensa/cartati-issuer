@@ -107,7 +107,7 @@ public class SettlementService {
         AuthorizationRecord record = recordRepository.findByTransactionIdForUpdate(transactionId)
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
         // Garde d'état précoce (avant de verrouiller le compte, car un refus peut n'avoir aucune carte).
-        if (record.getOutcome() != AuthorizationOutcome.AUTHORIZED) {
+        if (record.getOutcome() != AuthorizationOutcome.AUTHORIZED || record.isCancelled()) {
             throw new InvalidTransactionStateException(transactionId);
         }
 
@@ -120,7 +120,7 @@ public class SettlementService {
         if (existing.isPresent()) {
             return replayOrConflict(existing.get(), fingerprint, transactionId);
         }
-        if (record.getOutcome() != AuthorizationOutcome.AUTHORIZED || record.isCaptured()) {
+        if (record.getOutcome() != AuthorizationOutcome.AUTHORIZED || record.isCancelled() || record.isCaptured()) {
             throw new InvalidTransactionStateException(transactionId);
         }
         BigDecimal amount = BigDecimal.valueOf(request.amountCents(), 2);

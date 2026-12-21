@@ -6,6 +6,8 @@ import com.cartati.issuer.account.AccountStatus;
 import com.cartati.issuer.card.Card;
 import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
+import com.cartati.issuer.settlement.OperationType;
+import com.cartati.issuer.settlement.PaymentOperationRepository;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,6 +32,8 @@ public class AuthorizationService {
     private final DeclineCodeMapper declineCodeMapper;
     private final AuthorizationCodeGenerator authorizationCodeGenerator;
     private final Clock clock;
+    private final PaymentOperationRepository operationRepository;
+    private final TransactionIdLock transactionIdLock;
     private final TransactionTemplate transactionTemplate;
 
     public AuthorizationService(
@@ -42,6 +46,8 @@ public class AuthorizationService {
             DeclineCodeMapper declineCodeMapper,
             AuthorizationCodeGenerator authorizationCodeGenerator,
             Clock clock,
+            PaymentOperationRepository operationRepository,
+            TransactionIdLock transactionIdLock,
             PlatformTransactionManager transactionManager) {
         this.processor = processor;
         this.recordRepository = recordRepository;
@@ -52,6 +58,8 @@ public class AuthorizationService {
         this.declineCodeMapper = declineCodeMapper;
         this.authorizationCodeGenerator = authorizationCodeGenerator;
         this.clock = clock;
+        this.operationRepository = operationRepository;
+        this.transactionIdLock = transactionIdLock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -63,7 +71,15 @@ public class AuthorizationService {
 
         String fingerprint = fingerprinter.fingerprint(request);
         try {
-            return transactionTemplate.execute(status -> processor.process(request, fingerprint));
+            return transactionTemplate.execute(status -> {
+                transactionIdLock.lock(request.transactionId());
+                if (operationRepository.findByOperationTypeAndIdempotencyKey(
+                                OperationType.REVERSAL, request.transactionId())
+                        .isPresent()) {
+                    return processor.refuseAfterReversal(request, fingerprint);
+                }
+                return processor.process(request, fingerprint);
+            });
         } catch (DataIntegrityViolationException exception) {
             Optional<AuthorizationRecord> existing = transactionTemplate.execute(
                     status -> recordRepository.findByTransactionId(request.transactionId()));
@@ -96,6 +112,9 @@ public class AuthorizationService {
         AuthorizationRecord record = recordRepository.findByTransactionIdForUpdate(transactionId)
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
 
+        if (record.isCancelled()) {
+            throw new InvalidTransactionStateException(transactionId);
+        }
         if (!record.isPendingOtp()) {
             // Décision déjà prise : rejeu de la réponse finale si la transaction a suivi le flux OTP ;
             // sinon la soumission n'était pas applicable.
