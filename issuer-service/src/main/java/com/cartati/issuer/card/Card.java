@@ -77,6 +77,29 @@ public class Card {
     @Column(name = "expiry_year", nullable = false)
     private Integer expiryYear;
 
+    /**
+     * CFL-53 : instant d'expiration d'une carte virtuelle temporaire (UTC). Null pour une carte
+     * ordinaire ; sa présence marque la carte comme virtuelle.
+     */
+    @Column(name = "virtual_expires_at")
+    private Instant virtualExpiresAt;
+
+    /**
+     * CFL-53 : enveloppe cumulée des montants autorisés (AUTORISEE + EN_ATTENTE) d'une carte virtuelle.
+     * Null pour une carte ordinaire (plafonds journalier/mensuel habituels).
+     */
+    @Digits(integer = 17, fraction = 2)
+    @Column(name = "max_amount", precision = 19, scale = 2)
+    private BigDecimal maxAmount;
+
+    /**
+     * CFL-53 : restriction facultative à un seul commerçant (merchantId du contrat d'autorisation).
+     * Null = aucune restriction.
+     */
+    @Size(max = 32)
+    @Column(name = "merchant_restriction", length = 32)
+    private String merchantRestriction;
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -236,5 +259,42 @@ public class Card {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public Instant getVirtualExpiresAt() {
+        return virtualExpiresAt;
+    }
+
+    public void setVirtualExpiresAt(Instant virtualExpiresAt) {
+        this.virtualExpiresAt = virtualExpiresAt;
+    }
+
+    public BigDecimal getMaxAmount() {
+        return maxAmount;
+    }
+
+    public void setMaxAmount(BigDecimal maxAmount) {
+        this.maxAmount = maxAmount;
+    }
+
+    public String getMerchantRestriction() {
+        return merchantRestriction;
+    }
+
+    public void setMerchantRestriction(String merchantRestriction) {
+        this.merchantRestriction = merchantRestriction;
+    }
+
+    /** CFL-53 : une carte virtuelle temporaire porte un instant d'expiration dédié. */
+    public boolean isVirtual() {
+        return virtualExpiresAt != null;
+    }
+
+    /**
+     * CFL-53 : vraie dès l'instant exact d'expiration ({@code now >= virtualExpiresAt}, borne
+     * incluse). Toujours fausse pour une carte ordinaire.
+     */
+    public boolean isVirtualExpired(Instant now) {
+        return virtualExpiresAt != null && !now.isBefore(virtualExpiresAt);
     }
 }
