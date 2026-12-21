@@ -82,8 +82,16 @@ public class AuthorizationProcessor {
         if (card.getStatus() == CardStatus.CANCELLED) {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_CANCELLED, card);
         }
-        if (card.getStatus() == CardStatus.EXPIRED || isExpiredOrMismatched(card, request)) {
+        // CFL-53 : carte virtuelle temporaire expirée -> refus CARTE_EXPIREE, sans réservation (borne incluse).
+        if (card.getStatus() == CardStatus.EXPIRED
+                || isExpiredOrMismatched(card, request)
+                || card.isVirtualExpired(processedAt)) {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.CARD_EXPIRED, card);
+        }
+        // CFL-53 : restriction facultative à un commerçant -> commerçant différent refusé (SUSPICION_FRAUDE).
+        if (card.getMerchantRestriction() != null
+                && !card.getMerchantRestriction().equals(request.merchantId())) {
+            return refuse(record, request.transactionId(), AuthorizationRefusalReason.CONFIRMED_FRAUD, card);
         }
         // CVV : obligatoire en ECOMMERCE (vérifié dans AuthorizationService), vérifié s'il est fourni en POS
         if (request.cvv() != null && !cardHasher.cvvMatches(
@@ -101,7 +109,7 @@ public class AuthorizationProcessor {
         if (!account.getCurrency().equals(request.currency())) {
             throw unmapped(request.transactionId(), AuthorizationRefusalReason.ACCOUNT_CURRENCY_MISMATCH);
         }
-        if (exceedsLimit(card, amount, processedAt)) {
+        if (exceedsLimit(card, amount, processedAt) || exceedsVirtualEnvelope(card, amount)) {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.LIMIT_EXCEEDED, card);
         }
 
@@ -186,6 +194,22 @@ public class AuthorizationProcessor {
             }
         }
         return false;
+    }
+
+    /**
+     * CFL-53 : enveloppe cumulée d'une carte virtuelle. On somme sur toute la vie de la carte les
+     * montants qui tiennent une réservation (AUTORISEE + EN_ATTENTE OTP, hors annulés) et on y ajoute
+     * le montant demandé. Captures et remboursements ne changent pas l'outcome, donc ne restituent pas
+     * le plafond ; un reversal (cancelledAt) le restitue. Sérialisé par le verrou carte déjà pris.
+     */
+    private boolean exceedsVirtualEnvelope(Card card, BigDecimal amount) {
+        BigDecimal maxAmount = card.getMaxAmount();
+        if (maxAmount == null) {
+            return false;
+        }
+        BigDecimal consumed = authorizationRecordRepository.sumAmountForCardAndOutcomes(
+                card.getId(), LIMIT_COUNTING_OUTCOMES);
+        return consumed.add(amount).compareTo(maxAmount) > 0;
     }
 
     private boolean isExpiredOrMismatched(Card card, AuthorizationRequest request) {

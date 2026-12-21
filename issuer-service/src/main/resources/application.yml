@@ -47,6 +47,10 @@ cartati:
       encryption-key: ${OTP_ENCRYPTION_KEY}
       ttl: 5m
       max-attempts: 3
+    # CFL-53 : carte virtuelle temporaire. Variante durée courte (pas d'usage unique) ; durée
+    # configurable, validée strictement positive au démarrage. Défaut 2 h.
+    virtual-card:
+      validity: 2h
 
 bankati:
   jwt:
