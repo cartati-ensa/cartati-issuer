@@ -336,6 +336,26 @@ public class AuthorizationRecord {
         return amount;
     }
 
+    public String getCurrency() {
+        return currency;
+    }
+
+    public String getMaskedPan() {
+        return maskedPan;
+    }
+
+    public String getDeclineCode() {
+        return declineCode;
+    }
+
+    public String getAuthorizationCode() {
+        return authorizationCode;
+    }
+
+    public Instant getRequestedAt() {
+        return requestedAt;
+    }
+
     public Instant getRespondedAt() {
         return respondedAt;
     }
