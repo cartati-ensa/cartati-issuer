@@ -1,14 +1,15 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import {
-  BankUser, ClientAccount, CreatedUser, IssuedCard, NewUser, UserFilter, UserPage
+  BankUser, ClientAccount, CreatedUser, FaultMode, IssuedCard, NewUser, UserFilter, UserPage
 } from '../models/agency.model';
 
 /** Espace Agence : opérations du personnel. Les droits sont vérifiés par les services, pas ici. */
 @Injectable({ providedIn: 'root' })
 export class AgencyService {
   private readonly http = inject(HttpClient);
+  private readonly faultUrl = '/api/v1/admin/failure-mode';
 
   me(): Observable<BankUser> {
     return this.http.get<BankUser>('/api/users/me');
@@ -40,6 +41,18 @@ export class AgencyService {
 
   linkMerchant(merchantId: string, userId: string): Observable<unknown> {
     return this.http.put(`/api/merchants/${encodeURIComponent(merchantId)}/users/${userId}`, {});
+  }
+
+  /** CFL-43 : panne simulée en cours, null si tout fonctionne. */
+  fault(): Observable<FaultMode | null> {
+    return this.http.get<{ mode: FaultMode | null }>(this.faultUrl).pipe(map((state) => state.mode ?? null));
+  }
+
+  /** Le switch répond par une phrase, pas par du JSON. */
+  setFault(mode: FaultMode | null): Observable<string> {
+    return mode
+      ? this.http.put(this.faultUrl, null, { params: { mode }, responseType: 'text' })
+      : this.http.delete(this.faultUrl, { responseType: 'text' });
   }
 
   accounts(clientId: string): Observable<ClientAccount[]> {

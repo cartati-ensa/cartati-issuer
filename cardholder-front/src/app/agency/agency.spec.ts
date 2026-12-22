@@ -41,7 +41,7 @@ describe('Espace Agence', () => {
     fixture.detectChanges();
   };
 
-  function start(role: 'ADMIN' | 'AGENT'): void {
+  function start(role: 'ADMIN' | 'AGENT', fault: string | null = null): void {
     logout = jasmine.createSpy('logout');
     TestBed.configureTestingModule({
       imports: [AgencyComponent],
@@ -55,6 +55,9 @@ describe('Espace Agence', () => {
     fixture = TestBed.createComponent(AgencyComponent);
     fixture.detectChanges();
     http.expectOne('/api/users/me').flush(user({ id: 'me', firstName: 'Nadia', role }));
+    if (role === 'ADMIN') {
+      http.expectOne('/api/v1/admin/failure-mode').flush({ mode: fault });
+    }
     tick(250);
     fixture.detectChanges();
   }
@@ -203,6 +206,30 @@ describe('Espace Agence', () => {
     fixture.detectChanges();
     expect(text()).toContain('Kd7mPq2xWn4T');
     expect(text()).toContain('espace commerçant de la boutique');
+  }));
+
+  it('déclenche une panne, la signale partout, puis l’arrête', fakeAsync(() => {
+    start('ADMIN');
+    expect(query('.alarm')).toBeNull();
+    query('nav button:nth-child(3)').click();
+    http.expectOne({ method: 'GET', url: '/api/v1/admin/failure-mode' }).flush({ mode: null });
+    fixture.detectChanges();
+    query('app-faults li .btn').click();
+    http.expectOne({ method: 'PUT', url: '/api/v1/admin/failure-mode?mode=BANQUE_LENTE' }).flush('Mode panne activé');
+    fixture.detectChanges();
+    query('nav button:nth-child(1)').click();
+    fixture.detectChanges();
+    tick(250);
+    expect(query('.alarm').textContent).toContain('La banque est lente');
+    query('.alarm .btn').click();
+    http.expectOne({ method: 'DELETE', url: '/api/v1/admin/failure-mode' }).flush('Mode panne désactivé');
+    fixture.detectChanges();
+    expect(query('.alarm')).toBeNull();
+  }));
+
+  it('une panne oubliée se voit dès la connexion', fakeAsync(() => {
+    start('ADMIN', 'REPONSE_PERDUE');
+    expect(query('.alarm').textContent).toContain('La réponse se perd');
   }));
 
   it('lit les montants saisis en dirhams', () => {

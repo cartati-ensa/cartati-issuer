@@ -10,7 +10,8 @@ npm run test:ci    # tests sans interface (CHROME_BIN si Chrome n'est pas trouv�
 npm run build
 ```
 
-- Appels backend **uniquement via la Gateway** : `/api/...`. Le JWT reste en mémoire, jamais dans le navigateur.
+- Appels backend **uniquement via la Gateway** : `/api/...`. Le JWT est gardé dans la session de
+  l'onglet (`sessionStorage`) : il survit à un rechargement, pas à la fermeture de l'onglet.
 - Montants reçus en centimes, PAN toujours masqué, sauf au personnel qui vient d'émettre une carte.
 - **Solde disponible = solde du compte − montant réservé** (paiements autorisés, pas encore débités).
 - L'ancienne page de codes `/porteur/` (dossier `otp-demo`) reste en ligne tant que la boutique y renvoie.
@@ -29,6 +30,7 @@ Même adresse, même connexion : un agent ou un administrateur arrive sur `/banq
 - **Guichet** (agent, administrateur) : retrouver ou créer un client, ouvrir un compte, émettre une carte, bloquer une
   carte perdue.
 - **Accès** (administrateur) : lister, bloquer, débloquer, redonner un mot de passe, créer agents, commerçants et administrateurs.
+- **Pannes** (administrateur, CFL-43) : déclencher et arrêter une panne simulée ; un bandeau la signale partout.
 - `agency/handover` : numéro complet, CVV et mot de passe provisoire, affichés une seule fois jusqu'à « C'est remis ».
 - `shared/portrait` : la fenêtre d'une personne, tirée de son identifiant, donc toujours la même.
 

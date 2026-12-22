@@ -1,4 +1,4 @@
-<header class="wall">
+<header class="wall" [class.down]="fault()">
   <div class="bar">
     <span class="brand">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 27 12 10l6 9 3-4 10 12z" /></svg>
@@ -11,6 +11,9 @@
         </button>
         <button type="button" [attr.aria-current]="tab() === 'people' ? 'page' : null" (click)="show('people')">
           Accès
+        </button>
+        <button type="button" [attr.aria-current]="tab() === 'faults' ? 'page' : null" (click)="show('faults')">
+          Pannes
         </button>
       </nav>
     }
@@ -35,21 +38,32 @@
 
     <div class="counter">
       <p class="greeting">{{ greeting() }}</p>
-      <h1>{{ tab() === 'clients' ? 'Qui est au guichet ?' : 'Qui a les clés ?' }}</h1>
+      <h1>{{ title() }}</h1>
+      @if (tab() !== 'faults') {
       <label class="sr" for="search">{{ tab() === 'clients' ? 'Chercher un client' : 'Chercher une personne' }}</label>
       <input id="search" type="search" autocomplete="off" placeholder="Nom ou téléphone" [value]="query()"
         (input)="query.set($any($event.target).value)" />
+      }
     </div>
   </div>
 </header>
 <div class="zellige" aria-hidden="true"></div>
+@if (fault()) {
+  <div class="alarm" role="status">
+    <p><strong>Panne simulée en cours.</strong> {{ faultName() }} : tous les nouveaux paiements sont touchés.</p>
+    <button type="button" class="btn" [disabled]="faultBusy()" (click)="setFault(null)">Tout rétablir</button>
+  </div>
+}
 
 <main>
+  @if (faultError()) { <p class="error" role="alert">{{ faultError() }}</p> }
   @for (handover of handovers(); track handover) {
     <app-handover [handover]="handover" (done)="given(handover)" />
   }
   @if (tab() === 'clients') {
     <app-desk [query]="query()" [admin]="isAdmin" (cleared)="query.set('')" (handover)="give($event)" />
+  } @else if (tab() === 'faults') {
+    <app-faults [active]="fault()" [busy]="faultBusy()" (pick)="setFault($event)" />
   } @else {
     <app-people [query]="query()" [meId]="me()?.id ?? ''" (handover)="give($event)" />
   }

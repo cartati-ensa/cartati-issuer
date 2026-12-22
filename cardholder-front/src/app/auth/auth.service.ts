@@ -3,6 +3,18 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { ChangePasswordRequest, LoginRequest, LoginResponse, Role } from '../models/auth.model';
 
+/**
+ * Session de l'onglet : elle survit à un rechargement et disparaît à la fermeture de l'onglet. Le jeton reste
+ * valable une heure au plus, et la politique CSP n'autorise que les scripts de l'application.
+ */
+const SESSION_KEY = 'atlas-session';
+
+interface SavedSession {
+  token: string;
+  role: Role;
+  passwordChangeRequired: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly loginUrl = '/api/auth/login';
@@ -14,7 +26,9 @@ export class AuthService {
 
   readonly token$ = this.tokenSubject.asObservable();
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient) {
+    this.restore();
+  }
 
   login(request: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(this.loginUrl, request).pipe(
@@ -22,6 +36,9 @@ export class AuthService {
         this.currentRole = response.role;
         this.tokenSubject.next(response.token);
         this.passwordChangeRequiredSubject.next(response.passwordChangeRequired);
+        this.save({
+          token: response.token, role: response.role, passwordChangeRequired: response.passwordChangeRequired
+        });
       })
     );
   }
@@ -59,6 +76,32 @@ export class AuthService {
     this.currentRole = null;
     this.tokenSubject.next(null);
     this.passwordChangeRequiredSubject.next(false);
+    this.save(null);
+  }
+
+  private restore(): void {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as SavedSession | null;
+      if (saved?.token && saved.role && !this.isExpired(saved.token)) {
+        this.currentRole = saved.role;
+        this.tokenSubject.next(saved.token);
+        this.passwordChangeRequiredSubject.next(saved.passwordChangeRequired);
+      }
+    } catch {
+      // Stockage indisponible ou contenu illisible : il suffit de se reconnecter
+    }
+  }
+
+  private save(session: SavedSession | null): void {
+    try {
+      if (session) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      } else {
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // Navigation privée stricte : la session vit alors en mémoire, comme avant
+    }
   }
 
   private isExpired(token: string): boolean {
