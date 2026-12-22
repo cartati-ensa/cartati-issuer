@@ -14,6 +14,16 @@
             Un administrateur peut le débloquer.
           }
         </p>
+      } @else if (admin()) {
+        @if (askReset()) {
+          <p>Son mot de passe actuel ne marchera plus.</p>
+          <div class="choices">
+            <button type="button" class="btn solid" [disabled]="saving()" (click)="resetPassword()">Remplacer le mot de passe</button>
+            <button type="button" class="btn" (click)="askReset.set(false)">Annuler</button>
+          </div>
+        } @else {
+          <button type="button" class="link" (click)="askReset.set(true)">Mot de passe oublié</button>
+        }
       }
     </div>
   </header>

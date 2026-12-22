@@ -5,7 +5,7 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Observable, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { BankCardComponent } from '../cards/bank-card.component';
-import { BankUser, ClientAccount, Handover } from '../models/agency.model';
+import { BankUser, ClientAccount, Handover, passwordHandover } from '../models/agency.model';
 import { AgencyService } from '../services/agency.service';
 import { money, phone, toCents } from '../shared/money';
 import { PortraitComponent } from '../shared/portrait.component';
@@ -45,6 +45,7 @@ export class DeskComponent {
   protected readonly saving = signal(false);
   protected readonly openingAccount = signal(false);
   protected readonly cardFor = signal('');
+  protected readonly askReset = signal(false);
 
   protected readonly tooShort = computed(() => {
     const length = this.query().trim().length;
@@ -87,6 +88,7 @@ export class DeskComponent {
     this.accounts.set(null);
     this.notice.set('');
     this.openingAccount.set(false);
+    this.askReset.set(false);
     this.cardFor.set('');
     this.seen.update((list) => [client, ...list.filter((other) => other.id !== client.id)].slice(0, 6));
     this.loadAccounts();
@@ -97,9 +99,8 @@ export class DeskComponent {
   }
 
   created({ created }: NewAccess): void {
-    const { user, temporaryPassword } = created;
-    this.open(user);
-    this.handover.emit({ name: this.name(user), phoneNumber: user.phoneNumber, password: temporaryPassword });
+    this.open(created.user);
+    this.handover.emit(passwordHandover(created));
   }
 
   loadAccounts(): void {
@@ -191,6 +192,24 @@ export class DeskComponent {
         this.notice.set(`${updated.firstName} peut de nouveau se connecter.`);
       },
       error: () => this.fail('L’accès n’a pas été débloqué. Réessayez.')
+    });
+  }
+
+  resetPassword(): void {
+    const client = this.client();
+    if (!client || this.saving()) {
+      return;
+    }
+    this.start();
+    this.agency.resetPassword(client.id).subscribe({
+      next: (reset) => {
+        this.saving.set(false);
+        this.askReset.set(false);
+        this.client.set(reset.user);
+        this.handover.emit(passwordHandover(reset));
+      },
+      // Réponse perdue : l'ancien mot de passe est peut-être déjà remplacé, un second essai en donne un bon
+      error: () => this.fail('Le nouveau mot de passe ne nous est pas parvenu. Recommencez pour en obtenir un.')
     });
   }
 

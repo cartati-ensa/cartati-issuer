@@ -55,10 +55,21 @@ export interface IssuedCard extends CardholderCard {
   cvv: string;
 }
 
+export function passwordHandover({ user, temporaryPassword }: CreatedUser): Handover {
+  return {
+    name: `${user.firstName} ${user.lastName}`,
+    phoneNumber: user.phoneNumber,
+    password: temporaryPassword,
+    place: user.role === 'MERCHANT' ? 'l’espace commerçant de la boutique' : 'Atlas Banque'
+  };
+}
+
 /** Ce que l'agent doit remettre à la personne : affiché une seule fois. */
 export interface Handover {
   name: string;
   phoneNumber: string;
   password?: string;
+  /** Où utiliser ce mot de passe : un commerçant ne se connecte pas à la banque. */
+  place?: string;
   card?: IssuedCard;
 }

@@ -166,6 +166,26 @@ describe('Espace Agence', () => {
     expect(text()).toContain('peut de nouveau se connecter');
   }));
 
+  it('mot de passe oublié : le provisoire s’affiche, avec l’endroit où l’utiliser', fakeAsync(() => {
+    start('ADMIN');
+    query('nav button:nth-child(2)').click();
+    fixture.detectChanges();
+    tick(200);
+    const merchant = user({ role: 'MERCHANT' });
+    http.expectOne((request) => request.url === '/api/users')
+      .flush({ content: [merchant], totalElements: 1, last: true });
+    fixture.detectChanges();
+    query('.calm').click();
+    fixture.detectChanges();
+    http.expectNone('/api/users/c1/reset-password'); // rien ne part avant la confirmation
+    query('dialog .solid').click();
+    http.expectOne({ method: 'POST', url: '/api/users/c1/reset-password' })
+      .flush({ user: { ...merchant, mustChangePassword: true }, temporaryPassword: 'Kd7mPq2xWn4T' });
+    fixture.detectChanges();
+    expect(text()).toContain('Kd7mPq2xWn4T');
+    expect(text()).toContain('espace commerçant de la boutique');
+  }));
+
   it('lit les montants saisis en dirhams', () => {
     expect(toCents('1 500,5')).toBe(150050);
     expect(toCents('20')).toBe(2000);

@@ -34,6 +34,10 @@ export class AgencyService {
     return this.http.patch<BankUser>(`/api/users/${userId}/${blocked ? 'block' : 'unblock'}`, {});
   }
 
+  resetPassword(userId: string): Observable<CreatedUser> {
+    return this.http.post<CreatedUser>(`/api/users/${userId}/reset-password`, {});
+  }
+
   linkMerchant(merchantId: string, userId: string): Observable<unknown> {
     return this.http.put(`/api/merchants/${encodeURIComponent(merchantId)}/users/${userId}`, {});
   }

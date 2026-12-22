@@ -9,12 +9,18 @@
 
 li { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 li strong { display: block; font-size: 1.12rem; line-height: 1.3; }
-li div span { display: block; color: var(--ink-soft); font-size: 0.95rem; }
+li > div:not(.acts) span { display: block; color: var(--ink-soft); font-size: 0.95rem; }
 li b { font-weight: inherit; white-space: nowrap; }
 li em { color: var(--dusk); font-style: normal; font-weight: 700; }
 .blocked app-portrait { filter: grayscale(1); }
 .you { color: var(--ink-soft); font-weight: 600; }
 .link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--dusk); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+.acts { display: flex; gap: 0 20px; }
+.link.calm { color: var(--bank); }
+@media (max-width: 559px) {
+  .acts { flex-direction: column; align-items: end; }
+}
 .more { width: 100%; margin-top: 20px; }
 
 dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 20px; color: var(--ink); }

@@ -4,7 +4,7 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, of, switchMap } from 'rxjs';
 import { Role } from '../models/auth.model';
-import { BankUser, Handover, UserFilter, UserPage } from '../models/agency.model';
+import { BankUser, Handover, UserFilter, UserPage, passwordHandover } from '../models/agency.model';
 import { AgencyService } from '../services/agency.service';
 import { phone } from '../shared/money';
 import { PortraitComponent } from '../shared/portrait.component';
@@ -50,7 +50,8 @@ export class PeopleComponent {
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly busy = signal('');
-  readonly toBlock = signal<BankUser | null>(null);
+  /** Question posée avant d'agir sur l'accès de quelqu'un. */
+  readonly asked = signal<{ user: BankUser; action: 'block' | 'reset' } | null>(null);
   /** Commerçant créé mais pas encore rattaché à son commerce : sans cela, son espace reste vide. */
   readonly unlinked = signal<{ user: BankUser; merchantId: string } | null>(null);
 
@@ -95,8 +96,8 @@ export class PeopleComponent {
     });
   }
 
-  askBlock(user: BankUser): void {
-    this.toBlock.set(user);
+  ask(user: BankUser, action: 'block' | 'reset'): void {
+    this.asked.set({ user, action });
     this.dialog()?.nativeElement.showModal();
   }
 
@@ -128,9 +129,31 @@ export class PeopleComponent {
     });
   }
 
+  resetPassword(user: BankUser): void {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(user.id);
+    this.error.set('');
+    this.notice.set('');
+    this.agency.resetPassword(user.id).subscribe({
+      next: (reset) => {
+        this.busy.set('');
+        this.users.update((list) => list.map((other) => (other.id === user.id ? reset.user : other)));
+        this.closeDialog();
+        this.handover.emit(passwordHandover(reset));
+      },
+      error: () => {
+        this.busy.set('');
+        this.error.set(`Le nouveau mot de passe de ${this.name(user)} ne nous est pas parvenu. Recommencez pour en obtenir un.`);
+        this.closeDialog();
+      }
+    });
+  }
+
   created({ created, merchantId }: NewAccess): void {
-    const { user, temporaryPassword } = created;
-    this.handover.emit({ name: this.name(user), phoneNumber: user.phoneNumber, password: temporaryPassword });
+    const { user } = created;
+    this.handover.emit(passwordHandover(created));
     this.reload();
     if (merchantId) {
       this.link(user, merchantId);

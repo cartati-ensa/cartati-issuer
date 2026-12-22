@@ -16,7 +16,9 @@ import { phone } from '../shared/money';
       }
       <div>
         <h2>À remettre à {{ handover().name }}</h2>
-        <p>Notez-le maintenant : la banque ne pourra plus l’afficher.</p>
+        <p>Notez-le maintenant : la banque ne pourra plus l’afficher.
+          @if (handover().place) { À utiliser sur {{ handover().place }}. }
+        </p>
         <dl>
           @if (handover().card; as card) {
             <div><dt>CVV</dt><dd>{{ card.cvv }}</dd></div>

@@ -23,7 +23,7 @@
             <strong>{{ name(user) }}</strong>
             <span>{{ roles[user.role] }}, <b>{{ phone(user.phoneNumber) }}</b></span>
             @if (user.status === 'BLOCKED') { <em>Accès bloqué</em> }
-            @else if (user.mustChangePassword) { <span>Pas encore connecté</span> }
+            @else if (user.mustChangePassword) { <span>Mot de passe provisoire</span> }
           </div>
           @if (user.id === meId()) {
             <span class="you">Vous</span>
@@ -31,7 +31,11 @@
             <button type="button" class="btn" [disabled]="busy() === user.id" (click)="setBlocked(user, false)"
               [attr.aria-label]="'Débloquer ' + name(user)">Débloquer</button>
           } @else {
-            <button type="button" class="link" (click)="askBlock(user)" [attr.aria-label]="'Bloquer ' + name(user)">Bloquer</button>
+            <div class="acts">
+              <button type="button" class="link calm" (click)="ask(user, 'reset')"
+                [attr.aria-label]="'Nouveau mot de passe pour ' + name(user)">Mot de passe</button>
+              <button type="button" class="link" (click)="ask(user, 'block')" [attr.aria-label]="'Bloquer ' + name(user)">Bloquer</button>
+            </div>
           }
         </li>
       }
@@ -41,16 +45,25 @@
   <app-user-form [staff]="true" (created)="created($event)" />
 </div>
 
-<dialog #dialog aria-labelledby="block-title">
-  @if (toBlock(); as user) {
-    <app-portrait [id]="user.id" />
-    <h2 id="block-title">Bloquer {{ name(user) }} ?</h2>
-    <p>Sa session s’arrête en quelques secondes et toute nouvelle connexion est refusée. Vous pourrez revenir en arrière ici.
-      @if (user.role === 'CLIENT') { Ses cartes, elles, continuent de payer. }
-    </p>
-    <div class="choices">
-      <button type="button" class="btn danger" [disabled]="busy() !== ''" (click)="setBlocked(user, true)">Bloquer l’accès</button>
-      <button type="button" class="btn" (click)="closeDialog()">Annuler</button>
-    </div>
+<dialog #dialog aria-labelledby="ask-title">
+  @if (asked(); as question) {
+    <app-portrait [id]="question.user.id" />
+    @if (question.action === 'block') {
+      <h2 id="ask-title">Bloquer {{ name(question.user) }} ?</h2>
+      <p>Sa session s’arrête en quelques secondes et toute nouvelle connexion est refusée. Vous pourrez revenir en arrière ici.
+        @if (question.user.role === 'CLIENT') { Ses cartes, elles, continuent de payer. }
+      </p>
+      <div class="choices">
+        <button type="button" class="btn danger" [disabled]="busy() !== ''" (click)="setBlocked(question.user, true)">Bloquer l’accès</button>
+        <button type="button" class="btn" (click)="closeDialog()">Annuler</button>
+      </div>
+    } @else {
+      <h2 id="ask-title">Un nouveau mot de passe pour {{ name(question.user) }} ?</h2>
+      <p>L’actuel ne marchera plus. Vous recevrez un mot de passe provisoire à lui remettre, à changer dès la connexion.</p>
+      <div class="choices">
+        <button type="button" class="btn solid" [disabled]="busy() !== ''" (click)="resetPassword(question.user)">Remplacer le mot de passe</button>
+        <button type="button" class="btn" (click)="closeDialog()">Annuler</button>
+      </div>
+    }
   }
 </dialog>
