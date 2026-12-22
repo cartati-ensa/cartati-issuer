@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Atlas Banque</string>
+    <string name="title_activity_main">Atlas Banque</string>
+    <string name="package_name">ma.cartati.cardholder</string>
+    <string name="custom_url_scheme">ma.cartati.cardholder</string>
+</resources>

@@ -47,8 +47,28 @@ Sur `main`, Jenkins construit l'image puis lance `deploy/cardholder-front.sh` : 
 ```
 
 ## Version mobile (CFL-56)
-Ionic + Capacitor, dans `cardholder-mobile/` à côté de ce dossier :
+Même base de code que le web : une enveloppe **Capacitor** + une intégration minimale d'**Ionic** sont
+ajoutées ici, avec une configuration de build mobile distincte. Pas d'application séparée, pas d'écran
+Atlas dupliqué.
+
 ```bash
-npm i -g @ionic/cli
-ionic start cardholder-mobile blank --type=angular --capacitor
+npm ci
+npm run build:mobile     # build Angular « mobile » : base href ./, API = Gateway HTTPS (environment.mobile.ts)
+npx cap sync             # copie dist/cardholder-mobile/browser vers la plateforme native + met à jour les plugins
 ```
+
+- Plateforme préparée : **Android** (`android/`). Compiler l'APK et l'essayer sur un téléphone exige
+  Android SDK / Android Studio, non installés ici. Trois étapes distinctes à ne pas confondre :
+  `cap sync` (copie des assets web) ≠ compilation native (`./gradlew` / Android Studio) ≠ essai sur appareil.
+- **Configuration API centralisée** : `src/environments/environment.ts` (web, chemins relatifs `/api/...`
+  routés par le Nginx de la VM) et `environment.mobile.ts` (Gateway HTTPS `https://cartati-ensa.duckdns.org`),
+  injectée par le token `API_BASE_URL`. L'`auth/auth.interceptor` n'attache le JWT qu'aux appels de la
+  Gateway, et renvoie à la connexion sur un 401 hors `/api/auth/`, que la base soit relative (web) ou
+  absolue (mobile).
+- Le build web `/banque/` et l'espace Agence (CFL-72) sont **inchangés** : Ionic n'existe que dans le
+  chemin de build mobile (`main.mobile.ts` / `app.config.mobile.ts`), jamais dans le bundle web.
+- **QR de paiement** : `wallet/payment-qr.component.ts` encode uniquement `token` + `cryptogram`
+  (canal MOBILE_WALLET), jamais PAN, CVV, OTP ni JWT. La source réelle du token/cryptogramme dépend de
+  **CFL-45** (service de tokenisation, B) et **CFL-55** (portefeuille porteur), non publiées à ce jour :
+  le composant n'est branché à aucune route et n'est vérifié que par des fixtures de test. Aucun faux QR
+  dans le parcours.

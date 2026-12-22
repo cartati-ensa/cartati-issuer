@@ -1,0 +1,20 @@
+<ion-card class="payment-qr">
+  <ion-card-header>
+    <ion-card-title>Payer avec le téléphone</ion-card-title>
+  </ion-card-header>
+  <ion-card-content>
+    @if (available()) {
+      <qrcode [qrdata]="payload()" [width]="220" [errorCorrectionLevel]="'M'" [margin]="2"></qrcode>
+      <ion-text color="medium">
+        <p>Présentez ce code au marchand. Il expire rapidement.</p>
+      </ion-text>
+    } @else {
+      <ion-text color="medium">
+        <p class="unavailable">
+          Le paiement par QR sera disponible une fois le portefeuille activé (CFL-55) et le service de
+          tokenisation en ligne (CFL-45).
+        </p>
+      </ion-text>
+    }
+  </ion-card-content>
+</ion-card>
