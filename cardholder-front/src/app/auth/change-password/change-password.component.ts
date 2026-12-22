@@ -47,9 +47,18 @@ export class ChangePasswordComponent {
       },
       error: (error) => {
         this.submitting = false;
-        this.errorMessage = error.status === 400
-          ? 'Mot de passe actuel invalide ou nouveau mot de passe non conforme.'
-          : 'Modification impossible pour le moment.';
+        if (error.status === 401 && error.error?.code !== 'INVALID_CREDENTIALS') {
+          this.auth.logout();
+          void this.router.navigate(['/login'], { queryParams: { sessionExpired: 'true' } });
+          return;
+        }
+        if (error.status === 401) {
+          this.errorMessage = 'Mot de passe actuel incorrect.';
+        } else if (error.status === 400) {
+          this.errorMessage = 'Choisissez un nouveau mot de passe conforme et différent de l’actuel.';
+        } else {
+          this.errorMessage = 'Modification impossible pour le moment. Réessayez dans un instant.';
+        }
       }
     });
   }

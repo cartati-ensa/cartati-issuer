@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, catchError, of, throwError } from 'rxjs';
 import {
   CardBlockResponse,
   CardholderAccount,
@@ -13,7 +13,10 @@ export class CardholderService {
   constructor(private readonly http: HttpClient) {}
 
   accounts(): Observable<CardholderAccount[]> {
-    return this.http.get<CardholderAccount[]>('/api/v1/cardholder/accounts/me');
+    // 404 = client sans compte rattaché : une liste vide, pas une panne
+    return this.http.get<CardholderAccount[]>('/api/v1/cardholder/accounts/me').pipe(
+      catchError((error) => (error.status === 404 ? of([]) : throwError(() => error)))
+    );
   }
 
   cards(): Observable<CardholderCard[]> {

@@ -7,7 +7,7 @@ pipeline {
     environment {
         REGISTRY = credentials('registry-url')   // ghcr.io
         ORG      = 'cartati-ensa'
-        MODULES  = 'issuer-service'   // seul module avec un Dockerfile (cardholder-front : à ajouter avec le sien)
+        MODULES  = 'issuer-service'   // cardholder-front est construit à part (son propre contexte Docker)
         // CFL-25 — references d'amorçage des compagnons (SHA complets, passees explicitement au
         // runner). Le depot courant (C) n'est PAS fige sur C_REF : il suit le checkout SCM teste.
         CFL25_C_REF = '7b1911b3829657e166ec56a2f6f8435693f50ecc'  // cartati-issuer
@@ -32,6 +32,10 @@ pipeline {
             // Portee EXPLICITE au module reel : ne ramasse PAS les checkouts de contrat
             // (cfl25-ci-work/…/src-*/*/target) que le glob **/target/... capturerait au build suivant.
             post { always { junit allowEmptyResults: true, testResults: 'issuer-service/target/surefire-reports/TEST-*.xml' } }
+        }
+        stage('cardholder-front') {
+            // npm ci + tests Karma (Chromium) dans un conteneur : rien à installer dans Jenkins
+            steps { sh 'docker build --target test cardholder-front' }
         }
         // CFL-25 — Chaine de contrat C -> B -> A, APRES les tests ordinaires et AVANT les images.
         // Tout tourne dans ce job via le runner ci/cfl25-contracts.sh : aucun build job: en attente,
@@ -100,6 +104,11 @@ pipeline {
                         push_retry "$REGISTRY/$ORG/$m:$TAG"
                         push_retry "$REGISTRY/$ORG/$m:latest"
                       done
+                      docker build \\
+                        --label "org.opencontainers.image.source=https://github.com/cartati-ensa/cartati-issuer" \\
+                        -t $REGISTRY/$ORG/cardholder-front:$TAG -t $REGISTRY/$ORG/cardholder-front:latest cardholder-front
+                      push_retry "$REGISTRY/$ORG/cardholder-front:$TAG"
+                      push_retry "$REGISTRY/$ORG/cardholder-front:latest"
                     '''
                 }
             }
@@ -113,6 +122,11 @@ pipeline {
                     sh 'bash /opt/cartati/deploy/deploy.sh issuer "$TAG"'
                 }
             }
+        }
+        stage('Application porteur') {
+            when { branch 'main' }
+            // CFL-54 : image construite plus haut par ce même Docker, donc déjà présente sur la VM
+            steps { sh 'bash deploy/cardholder-front.sh "$REGISTRY/$ORG/cardholder-front:$TAG"' }
         }
         // CFL-31 : même version sur k3s. Désactivé tant que la variable globale Jenkins CARTATI_K3S ne vaut
         // pas « true » (mise en service : cartati-acquirer/deploy/k8s/README.md).
