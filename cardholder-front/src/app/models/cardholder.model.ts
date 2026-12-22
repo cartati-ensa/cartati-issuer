@@ -40,6 +40,16 @@ export interface CardholderOperationPage {
   last: boolean;
 }
 
+/** Paiement en ligne qui attend le code du client (CFL-48). */
+export interface PendingCode {
+  transactionId: string;
+  amountCents: number;
+  currency: string;
+  maskedPan: string;
+  otp: string;
+  otpExpiresAt: string;
+}
+
 export interface CardBlockResponse {
   cardToken: string;
   status: 'BLOCKED';

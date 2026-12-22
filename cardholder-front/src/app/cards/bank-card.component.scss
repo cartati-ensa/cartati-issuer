@@ -1,0 +1,47 @@
+:host {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 340 / 214;
+  border-radius: 16px;
+  container-type: inline-size;
+  --sky: #a9d6d3;
+  --orb: #f4b740;
+  --far: #2f8278;
+  --near: #0b5d55;
+  --snow: #fff;
+  --top: #0b332f;
+  background: var(--sky);
+}
+
+:host([data-sky='sunset']) { --sky: #f0a987; --orb: #d9542f; --far: #a3524b; --near: #5a2f3c; --snow: #ffe0c8; --top: #3d1a22; }
+:host([data-sky='midnight']) { --sky: #133f52; --orb: #f3efe0; --far: #1f6070; --near: #0a2733; --snow: #bfdde0; --top: #fff; }
+:host([data-sky='saffron']) { --sky: #f7d58c; --orb: #fff6df; --far: #cf8f2e; --near: #6b4418; --snow: #fff3d6; --top: #452a0c; }
+
+svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.orb { fill: var(--orb); }
+.far { fill: var(--far); }
+.near, .ground { fill: var(--near); }
+.snow { fill: var(--snow); }
+
+span { position: absolute; line-height: 1; }
+.bank { top: 8%; left: 6%; color: var(--top); font-size: 5.6cqi; font-weight: 800; letter-spacing: -0.01em; }
+.type { top: 8.6%; right: 6%; color: var(--top); font-size: 4.4cqi; font-weight: 600; }
+.number { left: 6%; bottom: 8%; color: #fff; font-size: 5.9cqi; font-weight: 700; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.expiry { right: 6%; bottom: 8%; color: #fff; font-size: 5.2cqi; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+// Carte hors service : le paysage perd ses couleurs
+:host(.off) svg { filter: grayscale(1) contrast(0.8); }
+:host(.off) { background: #c9cfce; }
+:host(.off) .bank, :host(.off) .type { color: #22302e; }
+.state {
+  top: 50%;
+  left: 50%;
+  padding: 0.55em 1em;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--dusk);
+  font-size: 5.6cqi;
+  font-weight: 800;
+  transform: translate(-50%, -50%);
+}

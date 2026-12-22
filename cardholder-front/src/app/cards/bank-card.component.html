@@ -1,0 +1,16 @@
+<svg viewBox="0 0 340 214" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <circle class="orb" [attr.cx]="art().orb.x" [attr.cy]="art().orb.y" [attr.r]="art().orb.r" />
+  <g transform="translate(0 74)">
+    <path class="far" [attr.d]="art().far.path" />
+    <path class="snow" [attr.d]="art().far.snow" />
+  </g>
+  <g transform="translate(0 110)"><path class="near" [attr.d]="art().near.path" /></g>
+  <path class="ground" d="M0 172h340v42H0z" />
+</svg>
+<span class="bank">Atlas Banque</span>
+<span class="type">{{ type() }}</span>
+<span class="number">{{ number() }}</span>
+<span class="expiry">{{ expiry() }}</span>
+@if (state()) {
+  <span class="state">{{ state() }}</span>
+}

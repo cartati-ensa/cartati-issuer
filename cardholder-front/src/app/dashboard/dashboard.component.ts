@@ -1,157 +1,221 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { CardholderAccount, CardholderCard, CardholderOperation, CardholderOperationPage } from '../models/cardholder.model';
+import { BankCardComponent } from '../cards/bank-card.component';
+import { PaymentCodesComponent } from '../codes/payment-codes.component';
+import { CardholderAccount, CardholderCard, CardholderOperation } from '../models/cardholder.model';
 import { CardholderService } from '../services/cardholder.service';
+import { LandscapeComponent, Summit } from '../shared/landscape.component';
+import { money, shortPan } from '../shared/money';
+import { moroccanHour, skyAt } from '../shared/sky';
 
 const STATUS_LABELS: Record<string, string> = {
-  ACTIVE: 'Active', BLOCKED: 'Bloquée', EXPIRED: 'Expirée', CANCELLED: 'Annulée',
-  EN_ATTENTE: 'En attente du code', AUTORISEE: 'Autorisé', REFUSEE: 'Refusé', ANNULEE: 'Annulé',
+  EN_ATTENTE: 'En attente du code', AUTORISEE: 'En cours', REFUSEE: 'Refusé', ANNULEE: 'Annulé',
   CAPTUREE: 'Payé', REMBOURSEE: 'Remboursé'
 };
 
-const ACCOUNT_LABELS: Record<string, string> = { ACTIVE: 'Actif', BLOCKED: 'Bloqué', CLOSED: 'Clôturé' };
-
-const TYPE_LABELS: Record<string, string> = { DEBIT: 'Débit', CREDIT: 'Crédit', PREPAID: 'Prépayée' };
-
 const DECLINE_LABELS: Record<string, string> = {
-  SOLDE_INSUFFISANT: 'Solde insuffisant', CARTE_BLOQUEE: 'Carte bloquée', CARTE_EXPIREE: 'Carte expirée',
-  PLAFOND_DEPASSE: 'Plafond dépassé', OTP_INVALIDE: 'Code invalide ou expiré',
-  SUSPICION_FRAUDE: 'Paiement jugé suspect', BANQUE_INDISPONIBLE: 'Banque indisponible'
+  SOLDE_INSUFFISANT: 'solde insuffisant', CARTE_BLOQUEE: 'carte bloquée', CARTE_EXPIREE: 'carte expirée',
+  PLAFOND_DEPASSE: 'plafond dépassé', OTP_INVALIDE: 'code invalide ou expiré',
+  SUSPICION_FRAUDE: 'paiement jugé suspect', BANQUE_INDISPONIBLE: 'banque indisponible'
 };
+
+const SPENT = new Set(['AUTORISEE', 'CAPTUREE', 'REMBOURSEE']);
+const MAX_SUMMITS = 9;
+const PAGE_SIZE = 20;
+
+const dayKey = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Casablanca' });
+const dayLabel = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Africa/Casablanca', weekday: 'long', day: 'numeric', month: 'long'
+});
+const timeLabel = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Casablanca', hour: '2-digit', minute: '2-digit' });
+const shortDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Casablanca', day: 'numeric', month: 'long' });
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [LandscapeComponent, BankCardComponent, PaymentCodesComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
 export class DashboardComponent implements OnInit {
-  accounts: CardholderAccount[] = [];
-  cards: CardholderCard[] = [];
-  operations: CardholderOperationPage | null = null;
-  loading = true;
-  errorMessage = '';
-  actionMessage = '';
-  actionError = '';
-  blockingCardToken: string | null = null;
+  private readonly cardholder = inject(CardholderService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
 
-  constructor(
-    private readonly cardholder: CardholderService,
-    private readonly auth: AuthService,
-    private readonly router: Router
-  ) {}
+  readonly accounts = signal<CardholderAccount[]>([]);
+  readonly cards = signal<CardholderCard[]>([]);
+  readonly operations = signal<CardholderOperation[]>([]);
+  readonly hasMore = signal(false);
+  readonly loading = signal(true);
+  readonly loadingMore = signal(false);
+  readonly errorMessage = signal('');
+  readonly cardMessage = signal('');
+  readonly cardError = signal('');
+  readonly toBlock = signal<CardholderCard | null>(null);
+  readonly blocking = signal(false);
+  readonly selected = signal<number | null>(null);
+
+  protected readonly sky = skyAt(moroccanHour(new Date()));
+  protected readonly money = money;
+  protected readonly shortPan = shortPan;
+
+  protected readonly openAccounts = computed(() => this.accounts().filter((account) => account.status === 'ACTIVE'));
+  /** Solde disponible : l'argent des comptes moins les paiements autorisés, pas encore débités. */
+  readonly available = computed(() => this.openAccounts().reduce((sum, account) => sum + this.availableOn(account), 0));
+  protected readonly reserved = computed(() =>
+    this.openAccounts().reduce((sum, account) => sum + account.reservedBalanceCents, 0)
+  );
+
+  /** Les cartes utilisables d'abord. */
+  protected readonly sortedCards = computed(() =>
+    [...this.cards()].sort((a, b) => Number(b.status === 'ACTIVE') - Number(a.status === 'ACTIVE'))
+  );
+
+  /** Les derniers paiements réussis, du plus ancien au plus récent : ils dessinent la montagne. */
+  private readonly spent = computed(() =>
+    this.operations().filter((operation) => SPENT.has(operation.status)).slice(0, MAX_SUMMITS).reverse()
+  );
+  protected readonly summits = computed<Summit[]>(() =>
+    this.spent().map((operation) => ({ value: operation.amountCents, label: this.describe(operation) }))
+  );
+  protected readonly caption = computed(() => {
+    const operation = this.spent()[this.selected() ?? -1];
+    if (operation) {
+      return this.describe(operation);
+    }
+    return this.spent().length ? 'Chaque sommet est un de vos paiements. Touchez-en un.' : '';
+  });
+
+  protected readonly days = computed(() => {
+    const today = dayKey.format(new Date());
+    const yesterday = dayKey.format(new Date(Date.now() - 86_400_000));
+    const groups: { key: string; label: string; operations: CardholderOperation[] }[] = [];
+    for (const operation of this.operations()) {
+      const date = new Date(operation.respondedAt);
+      const key = dayKey.format(date);
+      if (groups.at(-1)?.key !== key) {
+        const label = key === today ? 'Aujourd’hui' : key === yesterday ? 'Hier' : dayLabel.format(date);
+        groups.push({ key, label, operations: [] });
+      }
+      groups.at(-1)!.operations.push(operation);
+    }
+    return groups;
+  });
 
   ngOnInit(): void {
     this.loadAll();
   }
 
   loadAll(): void {
-    this.loading = true;
-    this.errorMessage = '';
     forkJoin({
       accounts: this.cardholder.accounts(),
       cards: this.cardholder.cards(),
-      operations: this.cardholder.operations(0, 20)
+      operations: this.cardholder.operations(0, PAGE_SIZE)
     }).subscribe({
       next: ({ accounts, cards, operations }) => {
-        this.accounts = accounts;
-        this.cards = cards;
-        this.operations = operations;
-        this.loading = false;
+        this.accounts.set(accounts);
+        this.cards.set(cards);
+        this.operations.set(operations.content);
+        this.hasMore.set(!operations.last);
+        this.selected.set(null);
+        this.errorMessage.set('');
+        this.loading.set(false);
       },
       error: () => {
-        this.loading = false;
-        this.errorMessage = 'Impossible de charger les informations du portefeuille.';
+        this.errorMessage.set('La banque ne répond pas. Vos informations ne sont peut-être pas à jour.');
+        this.loading.set(false);
       }
     });
   }
 
-  loadOperations(page: number): void {
-    if (page < 0) {
-      return;
-    }
-    this.cardholder.operations(page, 20).subscribe({
-      next: (operations) => {
-        this.operations = operations;
-        this.errorMessage = '';
+  loadMore(): void {
+    this.loadingMore.set(true);
+    const page = Math.floor(this.operations().length / PAGE_SIZE);
+    this.cardholder.operations(page, PAGE_SIZE).subscribe({
+      next: (next) => {
+        // Un paiement arrivé entre-temps décale les pages : on n'affiche jamais deux fois le même
+        const known = new Set(this.operations().map((operation) => operation.transactionId));
+        this.operations.update((list) => [
+          ...list, ...next.content.filter((operation) => !known.has(operation.transactionId))
+        ]);
+        this.hasMore.set(!next.last);
+        this.loadingMore.set(false);
       },
       error: () => {
-        this.errorMessage = 'Impossible de charger les opérations.';
+        this.errorMessage.set('Impossible de charger les paiements plus anciens. Réessayez.');
+        this.loadingMore.set(false);
       }
     });
   }
 
-  blockCard(card: CardholderCard): void {
-    if (card.status !== 'ACTIVE') {
-      return;
-    }
-    if (!window.confirm(`Bloquer la carte ${this.pan(card.maskedPan)} ?`)) {
-      return;
-    }
+  askBlock(card: CardholderCard): void {
+    this.toBlock.set(card);
+    this.cardError.set('');
+    this.cardMessage.set('');
+    this.dialog()?.nativeElement.showModal();
+  }
 
-    this.blockingCardToken = card.cardToken;
-    this.actionMessage = '';
-    this.actionError = '';
+  closeDialog(): void {
+    this.dialog()?.nativeElement.close();
+  }
+
+  confirmBlock(): void {
+    const card = this.toBlock();
+    if (!card || this.blocking()) {
+      return;
+    }
+    this.blocking.set(true);
     this.cardholder.blockCard(card.cardToken).subscribe({
-      next: (response) => {
-        card.status = response.status;
-        this.blockingCardToken = null;
-        this.actionMessage = `La carte ${this.pan(card.maskedPan)} est bloquée.`;
+      next: () => {
+        this.cards.update((cards) =>
+          cards.map((other) => (other.cardToken === card.cardToken ? { ...other, status: 'BLOCKED' as const } : other))
+        );
+        this.cardMessage.set(`La carte ${shortPan(card.maskedPan)} est bloquée.`);
+        this.blocking.set(false);
+        this.closeDialog();
       },
       error: (error) => {
-        this.blockingCardToken = null;
-        this.actionError = error.status === 409
-          ? 'Cette carte ne peut pas être bloquée dans son statut actuel.'
-          : 'Le blocage de la carte a échoué.';
+        this.cardError.set(error.status === 409
+          ? 'Cette carte n’est plus active : elle ne peut pas être bloquée.'
+          : 'La carte n’a pas été bloquée. Réessayez.');
+        this.blocking.set(false);
+        this.closeDialog();
       }
     });
   }
 
-  /** Solde disponible : le solde du compte moins les paiements autorisés, pas encore débités. */
-  available(account: CardholderAccount): number {
+  protected availableOn(account: CardholderAccount): number {
     return account.balanceCents - account.reservedBalanceCents;
   }
 
-  pan(maskedPan: string | null): string {
-    return maskedPan ? `${maskedPan.slice(0, 4)} •••• ${maskedPan.slice(-4)}` : 'Carte inconnue';
+  protected limit(cents: number | null): string {
+    return cents === null ? 'sans plafond' : money(cents);
   }
 
-  statusLabel(status: string): string {
-    return STATUS_LABELS[status] ?? status;
+  protected time(operation: CardholderOperation): string {
+    return timeLabel.format(new Date(operation.respondedAt));
   }
 
-  accountLabel(status: string): string {
-    return ACCOUNT_LABELS[status] ?? status;
-  }
-
-  typeLabel(type: string): string {
-    return TYPE_LABELS[type] ?? type;
-  }
-
-  details(operation: CardholderOperation): string {
+  protected status(operation: CardholderOperation): string {
+    const label = STATUS_LABELS[operation.status] ?? operation.status;
     if (operation.declineCode) {
-      return DECLINE_LABELS[operation.declineCode] ?? operation.declineCode;
+      return `${label} : ${DECLINE_LABELS[operation.declineCode] ?? 'contactez votre agence'}`;
     }
-    if (operation.refundedAmountCents) {
-      return `${this.cents(operation.refundedAmountCents)} remboursés`;
+    if (operation.status === 'CAPTUREE' && operation.refundedAmountCents) {
+      return `${label}, ${money(operation.refundedAmountCents)} remboursés`;
     }
-    return operation.authorizationCode ? `Autorisation ${operation.authorizationCode}` : '-';
+    return label;
   }
 
-  cents(value: number | null): string {
-    if (value === null) {
-      return 'Illimité';
-    }
-    return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: 'MAD',
-      currencyDisplay: 'code',
-      minimumFractionDigits: 2
-    }).format(value / 100);
+  private describe(operation: CardholderOperation): string {
+    return `${money(operation.amountCents)} le ${shortDay.format(new Date(operation.respondedAt))}, `
+      + this.status(operation).toLowerCase();
   }
 
   logout(): void {

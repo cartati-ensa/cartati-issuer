@@ -14,9 +14,9 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
-  it(`should have the CARTATI title`, () => {
+  it(`should have the Atlas Banque title`, () => {
     const fixture = TestBed.createComponent(AppComponent);
     const app = fixture.componentInstance;
-    expect(app.title).toEqual('CARTATI - Portefeuille');
+    expect(app.title).toEqual('Atlas Banque');
   });
 });

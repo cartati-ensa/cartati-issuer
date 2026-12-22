@@ -1,0 +1,34 @@
+<div class="sky" aria-hidden="true">
+  @if (sky().phase === 'night') {
+    @for (star of stars; track $index) {
+      <i class="star" [style.left.%]="star.x" [style.top.%]="star.y" [style.width.px]="star.size"
+        [style.height.px]="star.size"></i>
+    }
+  }
+  <i class="orb" [style.--x]="sky().x + '%'" [style.top.%]="sky().y"></i>
+</div>
+
+<svg class="far" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+  <path [attr.d]="far.path" />
+</svg>
+<!-- track sur le tracé : la montagne ne se soulève à nouveau que si les paiements ont changé -->
+@for (mountain of [range()]; track mountain.path) {
+  <svg class="range" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+    <path class="rock" [attr.d]="mountain.path" />
+    <path class="snow" [attr.d]="mountain.snow" />
+  </svg>
+}
+
+@if (summits().length) {
+  <div class="summits">
+    @for (summit of summits(); track $index) {
+      <button type="button" [style.left.%]="range().peaks[$index].x / 12" [style.top.%]="range().peaks[$index].y / 3"
+        [style.width.%]="100 / summits().length" [attr.aria-label]="summit.label"
+        [attr.aria-pressed]="selected() === $index" (click)="pick.emit($index)"></button>
+    }
+  </div>
+}
+
+<svg class="near" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
+  <path [attr.d]="near.path" />
+</svg>

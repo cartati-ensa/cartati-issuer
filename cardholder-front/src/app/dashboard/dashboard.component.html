@@ -1,124 +1,126 @@
-<header class="app-header">
-  <h1>CARTATI Portefeuille</h1>
-  <button type="button" class="logout" (click)="logout()">Se déconnecter</button>
+<header class="hero" [attr.data-phase]="sky.phase">
+  <app-landscape [summits]="summits()" [selected]="selected()" (pick)="selected.set($event)" />
+  <div class="hero-in">
+    <div class="bar">
+      <span class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 27 12 10l6 9 3-4 10 12z" /></svg>
+        Atlas Banque
+      </span>
+      <button type="button" class="logout" (click)="logout()">Se déconnecter</button>
+    </div>
+    <p class="greeting">{{ sky.greeting }}, il vous reste</p>
+    @if (loading()) {
+      <h1 class="amount wait">Calcul du solde…</h1>
+    } @else {
+      <h1 class="amount" data-testid="available">{{ money(available()) }}</h1>
+      @if (reserved() > 0) {
+        <p class="reserved">{{ money(reserved()) }} déjà mis de côté pour des paiements en cours</p>
+      }
+    }
+  </div>
 </header>
+@if (caption()) {
+  <p class="caption" role="status">{{ caption() }}</p>
+}
 
-<main class="dashboard">
-  @if (loading) {
-    <p class="state">Chargement...</p>
-  } @else {
-    @if (errorMessage) {
-      <p class="error" role="alert">{{ errorMessage }}</p>
-    }
+<main>
+  @if (errorMessage()) {
+    <p class="error banner" role="alert">{{ errorMessage() }}</p>
+  }
 
-    @if (actionMessage) {
-      <p class="success" role="status">{{ actionMessage }}</p>
-    }
-    @if (actionError) {
-      <p class="error" role="alert">{{ actionError }}</p>
-    }
+  <app-payment-codes (settled)="loadAll()" />
 
-    <section aria-labelledby="balance-title">
-      <h2 id="balance-title">Solde</h2>
-      @if (accounts.length === 0) {
+  @if (!loading()) {
+    <section class="cards" aria-labelledby="cards-title">
+      <h2 id="cards-title">Vos cartes</h2>
+      @if (cardMessage()) {
+        <p class="ok" role="status">{{ cardMessage() }}</p>
+      }
+      @if (cardError()) {
+        <p class="error" role="alert">{{ cardError() }}</p>
+      }
+      <ul class="wallet">
+        @for (card of sortedCards(); track card.cardToken) {
+          <li>
+            <app-bank-card [card]="card" />
+            @if (card.status === 'ACTIVE') {
+              <p class="limits">
+                Plafonds : {{ limit(card.dailyLimitCents) }} par jour, {{ limit(card.monthlyLimitCents) }} par mois
+              </p>
+              <button type="button" class="link" (click)="askBlock(card)">Bloquer cette carte</button>
+            }
+          </li>
+        } @empty {
+          <li class="empty">Aucune carte pour l’instant. Demandez-en une à votre agence.</li>
+        }
+      </ul>
+
+      @if (accounts().length > 1) {
+        <h2>Vos comptes</h2>
+        <ul class="accounts">
+          @for (account of accounts(); track $index) {
+            <li [class.closed]="account.status !== 'ACTIVE'">
+              <span>
+                Compte {{ $index + 1 }}
+                @if (account.status !== 'ACTIVE') { ({{ account.status === 'BLOCKED' ? 'bloqué' : 'clôturé' }}) }
+              </span>
+              <strong>{{ money(availableOn(account)) }}</strong>
+            </li>
+          }
+        </ul>
+      } @else if (accounts().length === 0 && !errorMessage()) {
         <p class="empty">Aucun compte rattaché. Contactez votre agence.</p>
-      } @else {
-        <div class="account-grid">
-          @for (account of accounts; track $index) {
-            <article class="account-card">
-              <span>Solde disponible</span>
-              <strong>{{ cents(available(account)) }}</strong>
-              <small>Solde du compte : {{ cents(account.balanceCents) }}</small>
-              @if (account.reservedBalanceCents > 0) {
-                <small>Paiements en cours : {{ cents(account.reservedBalanceCents) }}</small>
-              }
-              <small>Compte : {{ accountLabel(account.status) }}</small>
-            </article>
-          }
-        </div>
       }
     </section>
 
-    <section aria-labelledby="cards-title">
-      <h2 id="cards-title">Cartes et limites</h2>
-      @if (cards.length === 0) {
-        <p class="empty">Aucune carte rattachée.</p>
-      } @else {
-        <div class="card-grid">
-          @for (card of cards; track card.cardToken) {
-            <article class="card-item">
-              <div class="card-heading">
-                <strong>{{ pan(card.maskedPan) }}</strong>
-                <span [class.blocked]="card.status !== 'ACTIVE'">{{ statusLabel(card.status) }}</span>
+    <section class="operations" aria-labelledby="operations-title">
+      <h2 id="operations-title">Vos paiements</h2>
+      @for (day of days(); track day.key) {
+        <h3>{{ day.label }}</h3>
+        <ul>
+          @for (operation of day.operations; track operation.transactionId) {
+            <li [attr.data-status]="operation.status">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                @if (operation.status === 'REFUSEE' || operation.status === 'ANNULEE') {
+                  <path class="stroke" d="m11 11 10 10M21 11 11 21" />
+                } @else if (operation.status === 'REMBOURSEE') {
+                  <path class="stroke" d="M9 14h10a4 4 0 0 1 0 8h-4M13 10l-4 4 4 4" />
+                } @else {
+                  <path d="M6 23 14 11l4 6 2-3 6 9z" />
+                }
+              </svg>
+              <div>
+                <strong>{{ status(operation) }}</strong>
+                <small>{{ time(operation) }}, carte {{ shortPan(operation.maskedPan) }}</small>
               </div>
-              <dl>
-                <dt>Type</dt>
-                <dd>{{ typeLabel(card.cardType) }}</dd>
-                <dt>Expiration</dt>
-                <dd>{{ card.expiryMonth }}/{{ card.expiryYear }}</dd>
-                <dt>Plafond journalier</dt>
-                <dd>{{ cents(card.dailyLimitCents) }}</dd>
-                <dt>Plafond mensuel</dt>
-                <dd>{{ cents(card.monthlyLimitCents) }}</dd>
-              </dl>
-              <button type="button"
-                [disabled]="card.status !== 'ACTIVE' || blockingCardToken === card.cardToken"
-                (click)="blockCard(card)">
-                {{ blockingCardToken === card.cardToken
-                  ? 'Blocage...'
-                  : card.status === 'ACTIVE' ? 'Bloquer la carte' : 'Carte indisponible' }}
-              </button>
-            </article>
+              <span class="sum">{{ money(operation.amountCents) }}</span>
+            </li>
           }
-        </div>
+        </ul>
+      } @empty {
+        <p class="empty">Aucun paiement pour l’instant. Le premier fera naître un sommet dans votre paysage.</p>
       }
-    </section>
-
-    <section aria-labelledby="operations-title">
-      <h2 id="operations-title">Opérations</h2>
-      <p class="hint">Un paiement attend votre code ? <a href="/porteur/">Afficher le code</a></p>
-      @if (!operations || operations.content.length === 0) {
-        <p class="empty">Aucune opération disponible.</p>
-      } @else {
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Carte</th>
-                <th>Montant</th>
-                <th>Statut</th>
-                <th>Détails</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (operation of operations.content; track operation.transactionId) {
-                <tr>
-                  <td>{{ operation.respondedAt | date:'short' }}</td>
-                  <td>{{ pan(operation.maskedPan) }}</td>
-                  <td>{{ cents(operation.amountCents) }}</td>
-                  <td>{{ statusLabel(operation.status) }}</td>
-                  <td>{{ details(operation) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        <nav class="pagination" aria-label="Pagination des opérations">
-          <button type="button"
-            [disabled]="operations.first"
-            (click)="loadOperations(operations.number - 1)">
-            Précédent
-          </button>
-          <span>Page {{ operations.number + 1 }} / {{ operations.totalPages || 1 }}</span>
-          <button type="button"
-            [disabled]="operations.last"
-            (click)="loadOperations(operations.number + 1)">
-            Suivant
-          </button>
-        </nav>
+      @if (hasMore()) {
+        <button type="button" class="btn more" [disabled]="loadingMore()" (click)="loadMore()">
+          {{ loadingMore() ? 'Chargement…' : 'Voir les paiements plus anciens' }}
+        </button>
       }
     </section>
   }
 </main>
+
+<footer>Banque fictive, projet CARTATI de l’ENSA Marrakech.</footer>
+
+<dialog #dialog aria-labelledby="block-title">
+  @if (toBlock(); as card) {
+    <app-bank-card [card]="card" />
+    <h2 id="block-title">Bloquer cette carte ?</h2>
+    <p>Tous ses paiements seront refusés, dès maintenant. Vous ne pourrez pas la débloquer depuis l’application.</p>
+    <div class="choices">
+      <button type="button" class="btn" (click)="closeDialog()">Garder la carte</button>
+      <button type="button" class="btn danger" [disabled]="blocking()" (click)="confirmBlock()">
+        {{ blocking() ? 'Blocage…' : 'Bloquer la carte' }}
+      </button>
+    </div>
+  }
+</dialog>

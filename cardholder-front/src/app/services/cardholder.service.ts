@@ -1,11 +1,12 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable, catchError, of, throwError } from 'rxjs';
 import {
   CardBlockResponse,
   CardholderAccount,
   CardholderCard,
-  CardholderOperationPage
+  CardholderOperationPage,
+  PendingCode
 } from '../models/cardholder.model';
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +29,11 @@ export class CardholderService {
       .set('page', page)
       .set('size', size);
     return this.http.get<CardholderOperationPage>('/api/v1/cardholder/operations', { params });
+  }
+
+  /** Réponse complète : l'en-tête Date donne l'heure du serveur, pour un compte à rebours juste. */
+  pendingCodes(): Observable<HttpResponse<PendingCode[]>> {
+    return this.http.get<PendingCode[]>('/api/v1/cardholder/authorizations/pending-otp', { observe: 'response' });
   }
 
   blockCard(cardToken: string): Observable<CardBlockResponse> {

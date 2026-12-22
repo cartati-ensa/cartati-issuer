@@ -1,0 +1,48 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { CardholderCard } from '../models/cardholder.model';
+import { ridge, seeded } from '../shared/ridge';
+
+/** Quatre heures de la journée : chaque carte en garde une, choisie par ses derniers chiffres. */
+const SKIES = ['noon', 'sunset', 'midnight', 'saffron'] as const;
+
+/** Une carte bancaire. Son paysage est unique : il est tiré de son numéro masqué, toujours le même. */
+@Component({
+  selector: 'app-bank-card',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './bank-card.component.html',
+  styleUrl: './bank-card.component.scss',
+  host: { '[attr.data-sky]': 'art().sky', '[class.off]': "card().status !== 'ACTIVE'" }
+})
+export class BankCardComponent {
+  readonly card = input.required<CardholderCard>();
+
+  protected readonly art = computed(() => {
+    const last4 = Number(this.card().maskedPan.slice(-4)) || 0;
+    const random = seeded(last4 * 37 + 11);
+    const heights = (count: number) => Array.from({ length: count }, () => 25 + random() * 75);
+    return {
+      sky: SKIES[last4 % SKIES.length],
+      orb: { x: Math.round(186 + random() * 80), y: Math.round(66 + random() * 18), r: Math.round(18 + random() * 16) },
+      far: ridge(heights(5), 340, 120, last4 + 3),
+      near: ridge(heights(4), 340, 104, last4 + 29)
+    };
+  });
+
+  protected readonly number = computed(() => {
+    const pan = this.card().maskedPan;
+    return `${pan.slice(0, 4)} •••• •••• ${pan.slice(-4)}`;
+  });
+
+  protected readonly expiry = computed(() =>
+    `${String(this.card().expiryMonth).padStart(2, '0')}/${String(this.card().expiryYear).slice(-2)}`
+  );
+
+  protected readonly type = computed(() =>
+    ({ DEBIT: 'Débit', CREDIT: 'Crédit', PREPAID: 'Prépayée' })[this.card().cardType] ?? this.card().cardType
+  );
+
+  protected readonly state = computed(() =>
+    ({ ACTIVE: '', BLOCKED: 'Bloquée', EXPIRED: 'Expirée', CANCELLED: 'Annulée' })[this.card().status]
+  );
+}
