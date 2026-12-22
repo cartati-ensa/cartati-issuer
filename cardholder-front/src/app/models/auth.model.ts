@@ -3,9 +3,11 @@ export interface LoginRequest {
   password: string;
 }
 
+export type Role = 'ADMIN' | 'AGENT' | 'CLIENT' | 'MERCHANT';
+
 export interface LoginResponse {
   userId: string;
-  role: 'ADMIN' | 'AGENT' | 'CLIENT' | 'MERCHANT';
+  role: Role;
   passwordChangeRequired: boolean;
   token: string;
 }

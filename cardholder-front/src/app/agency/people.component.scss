@@ -1,0 +1,27 @@
+.grid { display: grid; gap: 40px; grid-template-columns: minmax(0, 1fr); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 0 22px; margin-bottom: 14px; }
+.filters button { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink-soft); font-weight: 600; }
+.filters button[aria-pressed='true'] { color: var(--bank); box-shadow: inset 0 -3px 0 var(--sun); font-weight: 700; }
+
+.ok { color: var(--bank); font-weight: 600; }
+.count { margin-top: 4px; color: var(--ink-soft); }
+
+li { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+li strong { display: block; font-size: 1.12rem; line-height: 1.3; }
+li div span { display: block; color: var(--ink-soft); font-size: 0.95rem; }
+li b { font-weight: inherit; white-space: nowrap; }
+li em { color: var(--dusk); font-style: normal; font-weight: 700; }
+.blocked app-portrait { filter: grayscale(1); }
+.you { color: var(--ink-soft); font-weight: 600; }
+.link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--dusk); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.more { width: 100%; margin-top: 20px; }
+
+dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 20px; color: var(--ink); }
+dialog::backdrop { background: rgb(8 31 36 / 72%); }
+dialog app-portrait { width: 84px; }
+dialog h2 { margin-top: 14px; font-size: 1.55rem; line-height: 1.2; letter-spacing: -0.02em; }
+dialog .choices { margin-top: 20px; }
+dialog p { margin-top: 8px; color: var(--ink-soft); }
+
+@media (min-width: 900px) { .grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 72px; align-items: start; } }

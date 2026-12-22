@@ -105,4 +105,51 @@ class AccountControllerTest {
         mockMvc.perform(get(URL + "/INCONNU").header(HttpHeaders.AUTHORIZATION, ADMIN))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void espaceAgence_numeroGenere_puisComptesEtCartesDuClient() throws Exception {
+        UUID owner = UUID.randomUUID();
+        String agent = TestJwt.bearer("AGENT");
+        mockMvc.perform(get(URL).param("ownerUserId", owner.toString()).header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(post(URL).header(HttpHeaders.AUTHORIZATION, agent)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"accountHolderName":"Yasmine Tazi","ownerUserId":"%s","initialBalanceCents":150000}
+                        """.formatted(owner)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountNumber").value(org.hamcrest.Matchers.matchesPattern("ATLAS-[0-9]{12}")));
+        String number = accountRepository.findAllByOwnerUserId(owner).get(0).getAccountNumber();
+        mockMvc.perform(post("/api/issuer/cards").header(HttpHeaders.AUTHORIZATION, agent)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"accountNumber":"%s","cardType":"DEBIT","dailyLimitCents":500000,"monthlyLimitCents":2000000}
+                        """.formatted(number)))
+                .andExpect(status().isCreated());
+
+        // Numéro masqué seulement : ni PAN ni CVV dans la liste
+        mockMvc.perform(get(URL).param("ownerUserId", owner.toString()).header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].account.balanceCents").value(150000))
+                .andExpect(jsonPath("$[0].cards.length()").value(1))
+                .andExpect(jsonPath("$[0].cards[0].maskedPan").value(org.hamcrest.Matchers.containsString("******")))
+                .andExpect(jsonPath("$[0].cards[0].pan").doesNotExist())
+                .andExpect(jsonPath("$[0].cards[0].cvv").doesNotExist());
+    }
+
+    @Test
+    void comptesDUnClient_reservesAuPersonnel_etNumeroVideRefuse() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        mockMvc.perform(get(URL).param("ownerUserId", owner)).andExpect(status().isUnauthorized());
+        for (String role : new String[] {"CLIENT", "MERCHANT"}) {
+            mockMvc.perform(get(URL).param("ownerUserId", owner)
+                            .header(HttpHeaders.AUTHORIZATION, TestJwt.bearer(role)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(URL).header(HttpHeaders.AUTHORIZATION, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"accountNumber":"  ","accountHolderName":"X","initialBalanceCents":100}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
 }

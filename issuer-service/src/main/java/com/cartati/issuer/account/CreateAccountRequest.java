@@ -10,11 +10,12 @@ import java.util.UUID;
 
 /**
  * CFL-46 : ouverture d'un compte par le personnel de la banque.
+ * Sans {@code accountNumber}, la banque génère le numéro.
  * Montant en centimes (règle commune des messages) ; {@code ownerUserId} = id du porteur dans le socle,
  * nécessaire pour qu'il consulte ses OTP et mette sa carte en opposition.
  */
 public record CreateAccountRequest(
-        @NotBlank @Size(max = 64) String accountNumber,
+        @Size(max = 64) @Pattern(regexp = ".*\\S.*", message = "ne doit pas être vide") String accountNumber,
         @NotBlank @Size(max = 255) String accountHolderName,
         UUID ownerUserId,
         @NotNull @PositiveOrZero Long initialBalanceCents,

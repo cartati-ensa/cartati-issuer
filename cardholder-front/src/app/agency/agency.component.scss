@@ -1,0 +1,55 @@
+:host { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+
+// Le mur de tadelakt : vert de la banque, le même que les montagnes au premier plan
+.wall { background: var(--bank-dark); color: #fff; }
+
+.bar, .room { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 1.12rem; font-weight: 800; letter-spacing: -0.01em; }
+.brand svg { width: 26px; height: 26px; fill: var(--sun); }
+.bar button { min-height: 44px; padding: 0 2px; border: 0; background: transparent; font-weight: 600; }
+.logout { text-decoration: underline; text-underline-offset: 4px; }
+nav { display: flex; gap: 20px; }
+@media (max-width: 559px) {
+  nav { order: 3; width: 100%; margin-bottom: 14px; }
+}
+nav button { box-shadow: inset 0 -3px 0 transparent; }
+nav button[aria-current] { box-shadow: inset 0 -3px 0 var(--sun); }
+
+.view { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -20px; }
+.view app-landscape { position: absolute; inset: 0; }
+.view svg { position: relative; display: block; width: 100%; overflow: visible; }
+.stone { fill: var(--bank-dark); }
+.edge { fill: none; stroke: var(--sun); stroke-width: 1.6; }
+
+.leaving.leaving { display: block; padding-bottom: 14px; color: var(--sun); font-weight: 700; }
+.counter { padding: 22px 0 28px; }
+.greeting { font-size: 1.1rem; font-weight: 600; color: #cfe5e1; }
+h1 { font-size: clamp(2.1rem, 9vw, 3.5rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
+#search {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 20px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+
+// Le comptoir : étoiles à huit branches (khatam), posées bord à bord
+.zellige {
+  height: 36px;
+  background: #0b5d55 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%230b5d55' d='M0 0h36v36H0z'/%3E%3Cpath fill='%23f4b740' d='M0 0h5L0 5zM36 0v5l-5-5zM0 36v-5l5 5zM36 36h-5l5-5z'/%3E%3Cpath fill='%23e9f1ef' d='M7.5 7.5h21v21h-21z'/%3E%3Cpath fill='%23e9f1ef' d='M18 3.2 32.8 18 18 32.8 3.2 18z'/%3E%3Cpath fill='%232f8278' d='M12.5 12.5h11v11h-11z'/%3E%3Cpath fill='%232f8278' d='M18 10.2 25.8 18 18 25.8 10.2 18z'/%3E%3Ccircle cx='18' cy='18' r='2.6' fill='%23f4b740'/%3E%3C/svg%3E") center / 36px 36px repeat-x;
+}
+
+main { flex: 1; display: grid; align-content: start; gap: 32px; width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px 20px 56px; grid-template-columns: minmax(0, 1fr); }
+footer { padding: 18px 20px; text-align: center; color: var(--ink-soft); font-size: 0.9rem; }
+
+@media (min-width: 900px) {
+  .room { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: end; gap: 48px; }
+  .view { order: 2; margin: 0; }
+  .counter { padding: 0 0 44px; }
+  main { padding-top: 44px; }
+}

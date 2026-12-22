@@ -2,6 +2,8 @@ package com.cartati.issuer.account;
 
 import com.cartati.issuer.security.JwtValidator;
 import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,11 +14,13 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * CFL-46 : comptes porteurs, gérés par le personnel de la banque (ADMIN ou AGENT).
- * Non exposé par la Gateway : appelé depuis le réseau interne (script de démo, back-office).
+ * La Gateway n'expose que l'ouverture d'un compte et la liste des comptes d'un client (espace Agence) ;
+ * le reste s'appelle depuis le réseau interne (script de démo).
  */
 @RestController
 @RequestMapping("/api/issuer/accounts")
@@ -36,6 +40,15 @@ public class AccountController {
             @Valid @RequestBody CreateAccountRequest request) {
         jwtValidator.validateStaff(authorization);
         return ResponseEntity.status(HttpStatus.CREATED).body(accountService.create(request));
+    }
+
+    /** Espace Agence : les comptes d'un client et leurs cartes. Liste vide si le client n'a pas encore de compte. */
+    @GetMapping
+    public List<ClientAccountResponse> findByOwner(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam UUID ownerUserId) {
+        jwtValidator.validateStaff(authorization);
+        return accountService.findByOwner(ownerUserId);
     }
 
     @GetMapping("/{accountNumber}")
