@@ -72,8 +72,8 @@ export class PeopleComponent {
     }
     this.error.set('');
     this.users.set(page.content);
-    this.total.set(page.totalElements);
-    this.hasMore.set(!page.last);
+    this.total.set(page.page.totalElements);
+    this.hasMore.set(page.page.number + 1 < page.page.totalPages);
   }
 
   reload(): void {
@@ -90,7 +90,7 @@ export class PeopleComponent {
         }
         const known = new Set(this.users().map((user) => user.id));
         this.users.update((list) => [...list, ...page.content.filter((user) => !known.has(user.id))]);
-        this.hasMore.set(!page.last);
+        this.hasMore.set(page.page.number + 1 < page.page.totalPages);
       },
       error: () => this.show(null)
     });

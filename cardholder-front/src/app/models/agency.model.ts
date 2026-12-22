@@ -28,10 +28,10 @@ export interface CreatedUser {
   temporaryPassword: string;
 }
 
+/** Format de page du socle (Spring, VIA_DTO) : les totaux sont dans `page`. */
 export interface UserPage {
   content: BankUser[];
-  totalElements: number;
-  last: boolean;
+  page: { number: number; size: number; totalElements: number; totalPages: number };
 }
 
 export interface UserFilter {

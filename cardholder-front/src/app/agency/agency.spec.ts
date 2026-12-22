@@ -170,8 +170,10 @@ describe('Espace Agence', () => {
     fixture.detectChanges();
     tick(200);
     http.expectOne((request) => request.url === '/api/users')
-      .flush({ content: [user({ status: 'BLOCKED' }), user({ id: 'me', role: 'ADMIN' })], totalElements: 2, last: true });
+      .flush({ content: [user({ status: 'BLOCKED' }), user({ id: 'me', role: 'ADMIN' })], page: { number: 0, size: 20, totalElements: 2, totalPages: 1 } });
     fixture.detectChanges();
+    expect(text()).toContain('2 personnes');
+    expect(query('.more')).toBeNull();
     expect(query('li:nth-child(2)').textContent).toContain('Vous');
     expect(query('li:nth-child(2) button')).toBeNull();
 
@@ -188,8 +190,10 @@ describe('Espace Agence', () => {
     tick(200);
     const merchant = user({ role: 'MERCHANT' });
     http.expectOne((request) => request.url === '/api/users')
-      .flush({ content: [merchant], totalElements: 1, last: true });
+      .flush({ content: [merchant], page: { number: 0, size: 20, totalElements: 21, totalPages: 2 } });
     fixture.detectChanges();
+    expect(text()).toContain('21 personnes');
+    expect(query('.more')).not.toBeNull();
     query('.calm').click();
     fixture.detectChanges();
     http.expectNone('/api/users/c1/reset-password'); // rien ne part avant la confirmation
