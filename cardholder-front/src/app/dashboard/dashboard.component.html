@@ -1,0 +1,129 @@
+<header class="app-header">
+  <h1>CARTATI Portefeuille</h1>
+  <button type="button" class="logout" (click)="logout()">Se deconnecter</button>
+</header>
+
+<main class="dashboard">
+  @if (loading) {
+    <p class="state">Chargement...</p>
+  } @else {
+    @if (errorMessage) {
+      <p class="error" role="alert">{{ errorMessage }}</p>
+    }
+
+    @if (actionMessage) {
+      <p class="success" role="status">{{ actionMessage }}</p>
+    }
+    @if (actionError) {
+      <p class="error" role="alert">{{ actionError }}</p>
+    }
+
+    <section aria-labelledby="balance-title">
+      <h2 id="balance-title">Solde</h2>
+      @if (accounts.length === 0) {
+        <p class="empty">Aucun compte rattache.</p>
+      } @else {
+        <div class="account-grid">
+          @for (account of accounts; track $index) {
+            <article class="account-card">
+              <span>Solde disponible</span>
+              <strong>{{ cents(account.balanceCents) }}</strong>
+              <small>Reserve : {{ cents(account.reservedBalanceCents) }}</small>
+              <small>Statut : {{ account.status }}</small>
+              <small>Devise : {{ account.currency }}</small>
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <section aria-labelledby="cards-title">
+      <h2 id="cards-title">Cartes et limites</h2>
+      @if (cards.length === 0) {
+        <p class="empty">Aucune carte rattachee.</p>
+      } @else {
+        <div class="card-grid">
+          @for (card of cards; track card.cardToken) {
+            <article class="card-item">
+              <div class="card-heading">
+                <strong>{{ card.maskedPan }}</strong>
+                <span [class.blocked]="card.status !== 'ACTIVE'">{{ card.status }}</span>
+              </div>
+              <dl>
+                <dt>Type</dt>
+                <dd>{{ card.cardType }}</dd>
+                <dt>Expiration</dt>
+                <dd>{{ card.expiryMonth }}/{{ card.expiryYear }}</dd>
+                <dt>Plafond journalier</dt>
+                <dd>{{ cents(card.dailyLimitCents) }}</dd>
+                <dt>Plafond mensuel</dt>
+                <dd>{{ cents(card.monthlyLimitCents) }}</dd>
+              </dl>
+              <button type="button"
+                [disabled]="card.status !== 'ACTIVE' || blockingCardToken === card.cardToken"
+                (click)="blockCard(card)">
+                {{ blockingCardToken === card.cardToken
+                  ? 'Blocage...'
+                  : card.status === 'ACTIVE' ? 'Bloquer la carte' : 'Carte indisponible' }}
+              </button>
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <section aria-labelledby="operations-title">
+      <h2 id="operations-title">Operations</h2>
+      @if (!operations || operations.content.length === 0) {
+        <p class="empty">Aucune operation disponible.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Carte</th>
+                <th>Montant</th>
+                <th>Statut</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (operation of operations.content; track operation.transactionId) {
+                <tr>
+                  <td>{{ operation.respondedAt | date:'short' }}</td>
+                  <td>{{ operation.maskedPan || 'Carte inconnue' }}</td>
+                  <td>{{ cents(operation.amountCents) }}</td>
+                  <td>{{ operation.status }}</td>
+                  <td>
+                    @if (operation.declineCode) {
+                      {{ operation.declineCode }}
+                    } @else if (operation.authorizationCode) {
+                      {{ operation.authorizationCode }}
+                    } @else {
+                      -
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <nav class="pagination" aria-label="Pagination des operations">
+          <button type="button"
+            [disabled]="operations.first"
+            (click)="loadOperations(operations.number - 1)">
+            Precedent
+          </button>
+          <span>Page {{ operations.number + 1 }} / {{ operations.totalPages || 1 }}</span>
+          <button type="button"
+            [disabled]="operations.last"
+            (click)="loadOperations(operations.number + 1)">
+            Suivant
+          </button>
+        </nav>
+      }
+    </section>
+  }
+</main>

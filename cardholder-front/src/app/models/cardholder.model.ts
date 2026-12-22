@@ -1,0 +1,47 @@
+export interface CardholderAccount {
+  balanceCents: number;
+  reservedBalanceCents: number;
+  currency: string;
+  status: 'ACTIVE' | 'BLOCKED' | 'CLOSED';
+}
+
+export interface CardholderCard {
+  cardToken: string;
+  maskedPan: string;
+  expiryMonth: number;
+  expiryYear: number;
+  status: 'ACTIVE' | 'BLOCKED' | 'EXPIRED' | 'CANCELLED';
+  cardType: 'DEBIT' | 'CREDIT' | 'PREPAID';
+  dailyLimitCents: number | null;
+  monthlyLimitCents: number | null;
+}
+
+export interface CardholderOperation {
+  transactionId: string;
+  status: 'EN_ATTENTE' | 'AUTORISEE' | 'REFUSEE' | 'ANNULEE' | 'CAPTUREE' | 'REMBOURSEE';
+  declineCode: string | null;
+  authorizationCode: string | null;
+  amountCents: number;
+  currency: string;
+  maskedPan: string | null;
+  requestedAt: string;
+  respondedAt: string;
+  capturedAmountCents: number | null;
+  refundedAmountCents: number | null;
+}
+
+export interface CardholderOperationPage {
+  content: CardholderOperation[];
+  number: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
+export interface CardBlockResponse {
+  cardToken: string;
+  status: 'BLOCKED';
+  message: string;
+}

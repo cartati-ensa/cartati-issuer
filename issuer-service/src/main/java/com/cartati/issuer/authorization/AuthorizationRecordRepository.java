@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -16,6 +17,17 @@ import org.springframework.data.repository.query.Param;
 public interface AuthorizationRecordRepository extends JpaRepository<AuthorizationRecord, Long> {
 
     Optional<AuthorizationRecord> findByTransactionId(UUID transactionId);
+
+    @Query("""
+            select record
+            from AuthorizationRecord record
+              join fetch record.card card
+              join fetch card.account account
+            where account.ownerUserId = :ownerUserId
+            """)
+    Page<AuthorizationRecord> findOperationsByOwnerUserId(
+            @Param("ownerUserId") UUID ownerUserId,
+            Pageable pageable);
 
     /** CFL-48 : verrou pessimiste sur la ligne pour la soumission OTP et le balayage d'expiration. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

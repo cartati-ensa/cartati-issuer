@@ -2,6 +2,7 @@ package com.cartati.issuer.card;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
@@ -13,6 +14,15 @@ public interface CardRepository extends JpaRepository<Card, Long> {
     Optional<Card> findByCardToken(String cardToken);
 
     List<Card> findAllByAccount_Id(Long accountId);
+
+    @Query("""
+            select card
+            from Card card
+            join fetch card.account account
+            where account.ownerUserId = :ownerUserId
+            order by card.createdAt desc
+            """)
+    List<Card> findAllByOwnerUserId(@Param("ownerUserId") UUID ownerUserId);
 
     boolean existsByPanHash(String panHash);
      Optional<Card> findByPanHash(String panHash);
