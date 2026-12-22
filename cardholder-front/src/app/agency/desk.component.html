@@ -1,0 +1,162 @@
+@if (client(); as person) {
+  <button type="button" class="back" (click)="close()">Fermer le dossier</button>
+  <header class="person">
+    <app-portrait [id]="person.id" />
+    <div>
+      <h2>{{ name(person) }}</h2>
+      <p>{{ phone(person.phoneNumber) }}</p>
+      <p class="soft">Client depuis le {{ since(person) }}</p>
+      @if (person.status === 'BLOCKED') {
+        <p class="error">Accès à l’application bloqué.
+          @if (admin()) {
+            <button type="button" class="link" [disabled]="saving()" (click)="unblock()">Débloquer</button>
+          } @else {
+            Un administrateur peut le débloquer.
+          }
+        </p>
+      } @else if (admin()) {
+        @if (askReset()) {
+          <p>Son mot de passe actuel ne marchera plus.</p>
+          <div class="choices">
+            <button type="button" class="btn solid" [disabled]="saving()" (click)="resetPassword()">Remplacer le mot de passe</button>
+            <button type="button" class="btn" (click)="askReset.set(false)">Annuler</button>
+          </div>
+        } @else {
+          <button type="button" class="link" (click)="askReset.set(true)">Mot de passe oublié</button>
+        }
+      }
+    </div>
+  </header>
+
+  @if (notice()) { <p class="ok" role="status">{{ notice() }}</p> }
+  @if (fileError()) {
+    <p class="error" role="alert">{{ fileError() }}
+      @if (canReload()) { <button type="button" class="link" (click)="loadAccounts()">Recharger le dossier</button> }
+    </p>
+  }
+
+  @if (accounts(); as list) {
+    @for (item of list; track item.account.accountNumber) {
+      <section class="account" [attr.aria-label]="'Compte ' + item.account.accountNumber">
+        <div class="balance">
+          <h3>{{ item.account.accountNumber }}</h3>
+          <strong>{{ money(item.account.balanceCents - item.account.reservedBalanceCents) }}</strong>
+          @if (item.account.status !== 'ACTIVE') {
+            <p class="error">{{ item.account.status === 'BLOCKED' ? 'Compte bloqué' : 'Compte clôturé' }}</p>
+          } @else if (item.account.reservedBalanceCents > 0) {
+            <p class="soft">disponibles, {{ money(item.account.reservedBalanceCents) }} réservés</p>
+          } @else {
+            <p class="soft">disponibles</p>
+          }
+        </div>
+        <ul class="cards">
+          @for (card of item.cards; track card.cardToken) {
+            <li>
+              <app-bank-card [card]="card" />
+              @if (card.status === 'ACTIVE') {
+                @if (cardToBlock() === card.cardToken) {
+                  <p class="ask">Perdue ou volée ? Le blocage est immédiat et définitif.</p>
+                  <div class="choices">
+                    <button type="button" class="btn danger" [disabled]="saving()" (click)="blockCard(card)">Bloquer la carte</button>
+                    <button type="button" class="btn" (click)="cardToBlock.set('')">Garder</button>
+                  </div>
+                } @else {
+                  <button type="button" class="link lost" (click)="cardToBlock.set(card.cardToken)"
+                    [attr.aria-label]="'Bloquer la carte ' + shortPan(card.maskedPan)">Bloquer</button>
+                }
+              }
+            </li>
+          }
+          @if (item.account.status === 'ACTIVE' && cardFor() !== item.account.accountNumber) {
+            <li>
+              <button type="button" class="slot" (click)="cardFor.set(item.account.accountNumber)">
+                {{ item.cards.length ? 'Émettre une autre carte' : 'Émettre sa première carte' }}
+              </button>
+            </li>
+          }
+        </ul>
+        @if (cardFor() === item.account.accountNumber) {
+          <form class="sheet" (submit)="issueCard($event, item.account.accountNumber, type.value, daily.value, monthly.value)">
+            <h3>Nouvelle carte</h3>
+            <div class="triple">
+              <div class="field">
+                <label for="type">Type</label>
+                <select id="type" #type><option value="DEBIT">Débit</option><option value="CREDIT">Crédit</option></select>
+              </div>
+              <div class="field">
+                <label for="daily">Plafond par jour, en dirhams</label>
+                <input id="daily" #daily inputmode="decimal" value="5000" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="monthly">Plafond par mois, en dirhams</label>
+                <input id="monthly" #monthly inputmode="decimal" value="20000" autocomplete="off" />
+              </div>
+            </div>
+            <div class="choices">
+              <button type="submit" class="btn solid" [disabled]="saving()">{{ saving() ? 'Émission…' : 'Émettre la carte' }}</button>
+              <button type="button" class="btn" (click)="cardFor.set('')">Plus tard</button>
+            </div>
+          </form>
+        }
+      </section>
+    }
+
+    @if (openingAccount()) {
+      <form class="sheet narrow" (submit)="openAccount($event, deposit.value)">
+        <h3>{{ list.length ? 'Nouveau compte' : 'Ouvrir son premier compte' }}</h3>
+        <div class="field">
+          <label for="deposit">Premier dépôt, en dirhams</label>
+          <input id="deposit" #deposit inputmode="decimal" placeholder="0" autocomplete="off" aria-describedby="deposit-help" />
+          <p class="help" id="deposit-help">La banque choisit le numéro du compte.</p>
+        </div>
+        <div class="choices">
+          <button type="submit" class="btn solid" [disabled]="saving()">{{ saving() ? 'Ouverture…' : 'Ouvrir le compte' }}</button>
+          @if (list.length) { <button type="button" class="btn" (click)="openingAccount.set(false)">Annuler</button> }
+        </div>
+      </form>
+    } @else {
+      <button type="button" class="btn" (click)="openingAccount.set(true)">Ouvrir un autre compte</button>
+    }
+  } @else if (!fileError()) {
+    <p class="soft">Ouverture du dossier…</p>
+  }
+} @else {
+  <div class="desk">
+    <section aria-live="polite">
+      @if (results(); as found) {
+        <h2>{{ found.length === 0 ? 'Personne à ce nom' : found.length === 1 ? 'Un client' : found.length + ' clients' }}</h2>
+        @if (found.length === 0) {
+          <p class="soft">Vérifiez l’orthographe, essayez le téléphone, ou créez le client.</p>
+        }
+        <ng-container [ngTemplateOutlet]="people" [ngTemplateOutletContext]="{ $implicit: found }" />
+      } @else if (searchError()) {
+        <p class="error">{{ searchError() }}</p>
+      } @else if (tooShort()) {
+        <p class="soft">Encore une ou deux lettres, et la recherche commence.</p>
+      } @else if (seen().length) {
+        <h2>Reçus depuis votre arrivée</h2>
+        <ng-container [ngTemplateOutlet]="people" [ngTemplateOutletContext]="{ $implicit: seen() }" />
+      } @else {
+        <h2>Déjà client ?</h2>
+        <p class="soft">Cherchez son nom ou son téléphone ci-dessus pour ouvrir son dossier : ses comptes, ses cartes, et ce qu’il lui manque.</p>
+      }
+    </section>
+    <app-user-form (created)="created($event)" />
+  </div>
+}
+
+<ng-template #people let-list>
+  <ul class="results">
+    @for (person of list; track person.id) {
+      <li>
+        <button type="button" (click)="open(person)">
+          <app-portrait [id]="person.id" />
+          <span>
+            <strong>{{ name(person) }}</strong>
+            {{ phone(person.phoneNumber) }}@if (person.status === 'BLOCKED') {<em>, bloqué</em>}
+          </span>
+        </button>
+      </li>
+    }
+  </ul>
+</ng-template>

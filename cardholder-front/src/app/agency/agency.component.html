@@ -1,0 +1,58 @@
+<header class="wall">
+  <div class="bar">
+    <span class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 27 12 10l6 9 3-4 10 12z" /></svg>
+      Atlas Banque
+    </span>
+    @if (isAdmin) {
+      <nav aria-label="Espace agence">
+        <button type="button" [attr.aria-current]="tab() === 'clients' ? 'page' : null" (click)="show('clients')">
+          Guichet
+        </button>
+        <button type="button" [attr.aria-current]="tab() === 'people' ? 'page' : null" (click)="show('people')">
+          Accès
+        </button>
+      </nav>
+    }
+    <button type="button" class="logout" (click)="logout()">Se déconnecter</button>
+  </div>
+
+  @if (leaving() && handovers().length) {
+    <p class="room leaving" role="alert">
+      Il reste quelque chose à remettre, et ce ne sera plus jamais affiché. Appuyez encore pour partir quand même.
+    </p>
+  }
+  <div class="room">
+    <div class="view" aria-hidden="true">
+      <app-landscape />
+      @for (window of [1, 2, 3]; track window) {
+        <svg viewBox="0 0 100 126">
+          <path class="stone" fill-rule="evenodd" [attr.d]="wall" />
+          <path class="edge" [attr.d]="opening" />
+        </svg>
+      }
+    </div>
+
+    <div class="counter">
+      <p class="greeting">{{ greeting() }}</p>
+      <h1>{{ tab() === 'clients' ? 'Qui est au guichet ?' : 'Qui a les clés ?' }}</h1>
+      <label class="sr" for="search">{{ tab() === 'clients' ? 'Chercher un client' : 'Chercher une personne' }}</label>
+      <input id="search" type="search" autocomplete="off" placeholder="Nom ou téléphone" [value]="query()"
+        (input)="query.set($any($event.target).value)" />
+    </div>
+  </div>
+</header>
+<div class="zellige" aria-hidden="true"></div>
+
+<main>
+  @for (handover of handovers(); track handover) {
+    <app-handover [handover]="handover" (done)="given(handover)" />
+  }
+  @if (tab() === 'clients') {
+    <app-desk [query]="query()" [admin]="isAdmin" (cleared)="query.set('')" (handover)="give($event)" />
+  } @else {
+    <app-people [query]="query()" [meId]="me()?.id ?? ''" (handover)="give($event)" />
+  }
+</main>
+
+<footer>Banque fictive, projet CARTATI de l’ENSA Marrakech.</footer>

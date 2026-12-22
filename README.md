@@ -29,15 +29,17 @@ Eureka (dépôt `cartati-acquirer/socle`) doit tourner sur 8761.
 
 ## Comptes, cartes et données de démo (CFL-46, CFL-51)
 
-API internes de l'émetteur (non exposées par la Gateway, appelées depuis le réseau Docker) :
+L'espace Agence (`/banque/agence`, CFL-72) s'en sert pour le personnel. La Gateway n'expose que ce dont il a
+besoin ; les autres routes s'appellent depuis le réseau Docker :
 
 | Méthode | Chemin | Accès | Rôle |
 |---|---|---|---|
-| `POST` | `/api/issuer/accounts` | JWT ADMIN ou AGENT | Ouvrir un compte (`initialBalanceCents`, `ownerUserId` facultatif, MAD) |
+| `POST` | `/api/issuer/accounts` | JWT ADMIN ou AGENT | Ouvrir un compte (`initialBalanceCents`, `ownerUserId` facultatif, MAD ; numéro généré si `accountNumber` est absent) — via la Gateway |
+| `GET` | `/api/issuer/accounts?ownerUserId={id}` | JWT ADMIN ou AGENT | Comptes d'un client et leurs cartes, numéros masqués — via la Gateway |
 | `GET` | `/api/issuer/accounts/{numéro}` | JWT ADMIN ou AGENT | Consulter un compte (montants en centimes) |
 | `PUT` | `/api/issuer/accounts/{numéro}/owner` | JWT ADMIN ou AGENT | Rattacher le compte à un porteur du socle |
-| `POST` | `/api/issuer/cards` | JWT ADMIN ou AGENT | Émettre une carte : PAN et CVV renvoyés **une seule fois** |
-| `POST` | `/api/issuer/cards/{cardToken}/block` | JWT CLIENT propriétaire (via la Gateway) | Opposition (CFL-51) |
+| `POST` | `/api/issuer/cards` | JWT ADMIN ou AGENT | Émettre une carte : PAN et CVV renvoyés **une seule fois** — via la Gateway |
+| `POST` | `/api/issuer/cards/{cardToken}/block` | JWT CLIENT propriétaire, ou ADMIN et AGENT (via la Gateway) | Opposition par le client (CFL-51) ou au guichet (CFL-72) |
 | `GET` | `/api/v1/cardholder/authorizations/{transactionId}/otp` | JWT CLIENT propriétaire (via la Gateway) | Consulter l'OTP (CFL-48) |
 
 Ne jamais créer de comptes ou de cartes en SQL : le PAN n'est stocké que sous forme d'empreinte HMAC, et

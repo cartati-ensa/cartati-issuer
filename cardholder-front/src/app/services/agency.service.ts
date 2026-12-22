@@ -1,0 +1,67 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  BankUser, ClientAccount, CreatedUser, IssuedCard, NewUser, UserFilter, UserPage
+} from '../models/agency.model';
+
+/** Espace Agence : opérations du personnel. Les droits sont vérifiés par les services, pas ici. */
+@Injectable({ providedIn: 'root' })
+export class AgencyService {
+  private readonly http = inject(HttpClient);
+
+  me(): Observable<BankUser> {
+    return this.http.get<BankUser>('/api/users/me');
+  }
+
+  searchClients(q: string): Observable<BankUser[]> {
+    return this.http.get<BankUser[]>('/api/users/clients', { params: { q } });
+  }
+
+  users(q: string, filter: UserFilter, page: number): Observable<UserPage> {
+    let params = new HttpParams().set('page', page).set('size', 20);
+    if (q) { params = params.set('q', q); }
+    if (filter.role) { params = params.set('role', filter.role); }
+    if (filter.status) { params = params.set('status', filter.status); }
+    return this.http.get<UserPage>('/api/users', { params });
+  }
+
+  createUser(user: NewUser): Observable<CreatedUser> {
+    return this.http.post<CreatedUser>('/api/users', user);
+  }
+
+  setBlocked(userId: string, blocked: boolean): Observable<BankUser> {
+    return this.http.patch<BankUser>(`/api/users/${userId}/${blocked ? 'block' : 'unblock'}`, {});
+  }
+
+  resetPassword(userId: string): Observable<CreatedUser> {
+    return this.http.post<CreatedUser>(`/api/users/${userId}/reset-password`, {});
+  }
+
+  linkMerchant(merchantId: string, userId: string): Observable<unknown> {
+    return this.http.put(`/api/merchants/${encodeURIComponent(merchantId)}/users/${userId}`, {});
+  }
+
+  accounts(clientId: string): Observable<ClientAccount[]> {
+    return this.http.get<ClientAccount[]>('/api/issuer/accounts', { params: { ownerUserId: clientId } });
+  }
+
+  openAccount(client: BankUser, initialBalanceCents: number): Observable<{ accountNumber: string }> {
+    return this.http.post<{ accountNumber: string }>('/api/issuer/accounts', {
+      accountHolderName: `${client.firstName} ${client.lastName}`,
+      ownerUserId: client.id,
+      initialBalanceCents,
+      currency: 'MAD'
+    });
+  }
+
+  blockCard(cardToken: string): Observable<unknown> {
+    return this.http.post(`/api/issuer/cards/${encodeURIComponent(cardToken)}/block`, {});
+  }
+
+  issueCard(accountNumber: string, cardType: string, dailyLimitCents: number, monthlyLimitCents: number) {
+    return this.http.post<IssuedCard>('/api/issuer/cards', {
+      accountNumber, cardType, dailyLimitCents, monthlyLimitCents
+    });
+  }
+}

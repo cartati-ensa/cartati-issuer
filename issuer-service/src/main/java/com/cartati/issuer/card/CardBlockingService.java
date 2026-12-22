@@ -46,6 +46,21 @@ public class CardBlockingService {
                     "Carte introuvable");
         }
 
+        return block(card, authenticatedUserId, "LOSS");
+    }
+
+    /** CFL-72 : opposition au guichet, pour un client qui a perdu sa carte et n'a plus accès à l'application. */
+    @Transactional
+    public CardStatus blockAtAgency(String cardToken, UUID staffId) {
+        Card card = cardRepository
+                .findByCardTokenForUpdate(cardToken)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Carte introuvable"));
+        return block(card, staffId, "LOSS_REPORTED_AT_AGENCY");
+    }
+
+    private CardStatus block(Card card, UUID actorId, String reason) {
         // Une carte déjà bloquée reste bloquée
         if (card.getStatus() == CardStatus.BLOCKED) {
             return CardStatus.BLOCKED;
@@ -66,10 +81,10 @@ public class CardBlockingService {
         // Traçabilité de l'opposition
         CardBlockingEvent event = new CardBlockingEvent(
                 card.getId(),
-                authenticatedUserId,
+                actorId,
                 previousStatus,
                 CardStatus.BLOCKED,
-                "LOSS",
+                reason,
                 Instant.now()
         );
 

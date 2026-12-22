@@ -48,12 +48,12 @@ export class LoginComponent {
     this.auth.login({ phoneNumber: phoneNumber.replace(/\s/g, ''), password }).subscribe({
       next: (response) => {
         this.submitting = false;
-        if (response.role !== 'CLIENT') {
+        if (response.role === 'MERCHANT') {
           this.auth.logout();
-          this.errorMessage = 'Cette application est réservée aux clients de la banque.';
+          this.errorMessage = 'Ce compte est celui d’un commerçant. Connectez-vous depuis l’espace commerçant.';
           return;
         }
-        void this.router.navigate([response.passwordChangeRequired ? '/change-password' : '/']);
+        void this.router.navigate([response.passwordChangeRequired ? '/change-password' : this.auth.home]);
       },
       error: (error) => {
         this.submitting = false;

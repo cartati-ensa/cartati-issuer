@@ -6,7 +6,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/issuer/cards")
@@ -29,10 +28,12 @@ public class CardBlockingController {
             @RequestHeader(value = "Authorization", required = false)
             String authorization) {
 
-        UUID userId = jwtValidator.validateClient(authorization);
-
-        CardStatus status = cardBlockingService.blockForLoss(
-                cardToken, userId);
+        // CFL-72 : au guichet, le personnel bloque la carte de n'importe quel client.
+        // Un client ne bloque que la sienne.
+        CardStatus status = jwtValidator.staffId(authorization)
+                .map(staffId -> cardBlockingService.blockAtAgency(cardToken, staffId))
+                .orElseGet(() -> cardBlockingService.blockForLoss(
+                        cardToken, jwtValidator.validateClient(authorization)));
 
         return ResponseEntity.ok(Map.of(
                 "cardToken", cardToken,

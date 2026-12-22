@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CardholderCard } from '../models/cardholder.model';
+import { groupDigits } from '../shared/money';
 import { ridge, seeded } from '../shared/ridge';
 
 /** Quatre heures de la journée : chaque carte en garde une, choisie par ses derniers chiffres. */
@@ -16,6 +17,8 @@ const SKIES = ['noon', 'sunset', 'midnight', 'saffron'] as const;
 })
 export class BankCardComponent {
   readonly card = input.required<CardholderCard>();
+  /** Numéro complet : seulement à l'émission, quand l'agence remet la carte. */
+  readonly fullNumber = input('');
 
   protected readonly art = computed(() => {
     const last4 = Number(this.card().maskedPan.slice(-4)) || 0;
@@ -30,6 +33,9 @@ export class BankCardComponent {
   });
 
   protected readonly number = computed(() => {
+    if (this.fullNumber()) {
+      return groupDigits(this.fullNumber());
+    }
     const pan = this.card().maskedPan;
     return `${pan.slice(0, 4)} •••• •••• ${pan.slice(-4)}`;
   });
