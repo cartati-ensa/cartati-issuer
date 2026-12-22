@@ -1,0 +1,29 @@
+description: |
+  CFL-49. B -> C : annulation d'un paiement non capture. Reponse 200 OperationResponse,
+  result SUCCESS, transactionStatus ANNULEE, sans declineCode.
+request:
+  method: POST
+  url: /api/v1/reversals
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "eeee0001-0000-0000-0000-000000000001"
+  body:
+    transactionId: "eeee0001-0000-0000-0000-000000000001"
+    reason: "CANCELLATION"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    transactionId: "eeee0001-0000-0000-0000-000000000001"
+    result: "SUCCESS"
+    transactionStatus: "ANNULEE"
+    respondedAt: "2026-12-14T10:15:31Z"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/json.*"
+    body:
+      - path: $.respondedAt
+        type: by_regex
+        value: "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z"

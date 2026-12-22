@@ -36,7 +36,7 @@ sur `ANNULEE`, décrit dans la section « Usage du `declineCode` » ci-dessous.
 | `PLAFOND_DEPASSE` | Plafond journalier, mensuel ou de carte virtuelle dépassé |
 | `OTP_INVALIDE` | OTP faux, expiré ou nombre d'essais dépassé |
 | `SUSPICION_FRAUDE` | Refus anti-fraude, ou token/cryptogramme rejoué ou invalide |
-| `BANQUE_INDISPONIBLE` | Émetteur injoignable (timeout, circuit ouvert, mode panne) |
+| `BANQUE_INDISPONIBLE` | Émetteur injoignable (timeout, circuit ouvert, mode panne), ou aucun émetteur connu pour ce BIN |
 
 ### Usage du `declineCode`
 Comportements constatés dans les contrats actuels (sans modification de ces contrats) :

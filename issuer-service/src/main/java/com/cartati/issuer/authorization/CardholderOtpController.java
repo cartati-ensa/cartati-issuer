@@ -33,7 +33,7 @@ public class CardholderOtpController {
     /** Paiements en attente de confirmation du porteur, avec leur code (sans saisir de référence). */
     @GetMapping("/pending-otp")
     public ResponseEntity<java.util.List<CardholderPendingOtpResponse>> pendingOtps(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         UUID userId = jwtValidator.validateClient(authorization);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -43,7 +43,7 @@ public class CardholderOtpController {
     @GetMapping("/{transactionId}/otp")
     public ResponseEntity<CardholderOtpResponse> getOtp(
             @PathVariable UUID transactionId,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         UUID userId = jwtValidator.validateClient(authorization);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
