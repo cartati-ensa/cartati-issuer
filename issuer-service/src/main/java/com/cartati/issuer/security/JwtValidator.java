@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,6 +38,18 @@ public class JwtValidator {
     /** Personnel de la banque (ADMIN ou AGENT) : création de comptes et émission de cartes. */
     public UUID validateStaff(String authorization) {
         return validate(authorization, STAFF_ROLES, "Operation reservee au personnel de la banque");
+    }
+
+    /**
+     * L'identifiant de l'appelant s'il fait partie du personnel, sinon vide. À compléter par
+     * {@link #validateClient} : c'est lui qui refuse un jeton absent, invalide ou d'un autre rôle.
+     */
+    public Optional<UUID> staffId(String authorization) {
+        try {
+            return Optional.of(validateStaff(authorization));
+        } catch (ResponseStatusException notStaff) {
+            return Optional.empty();
+        }
     }
 
     private UUID validate(String authorization, Set<String> allowedRoles, String forbiddenMessage) {

@@ -51,7 +51,21 @@
         </div>
         <ul class="cards">
           @for (card of item.cards; track card.cardToken) {
-            <li><app-bank-card [card]="card" /></li>
+            <li>
+              <app-bank-card [card]="card" />
+              @if (card.status === 'ACTIVE') {
+                @if (cardToBlock() === card.cardToken) {
+                  <p class="ask">Perdue ou volée ? Le blocage est immédiat et définitif.</p>
+                  <div class="choices">
+                    <button type="button" class="btn danger" [disabled]="saving()" (click)="blockCard(card)">Bloquer la carte</button>
+                    <button type="button" class="btn" (click)="cardToBlock.set('')">Garder</button>
+                  </div>
+                } @else {
+                  <button type="button" class="link lost" (click)="cardToBlock.set(card.cardToken)"
+                    [attr.aria-label]="'Bloquer la carte ' + shortPan(card.maskedPan)">Bloquer</button>
+                }
+              }
+            </li>
           }
           @if (item.account.status === 'ACTIVE' && cardFor() !== item.account.accountNumber) {
             <li>

@@ -113,4 +113,16 @@ class CardBlockingControllerTest {
                         .header("Authorization", JWT))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void staffBlocksWithoutTheOwnerCheck() throws Exception {
+        when(jwtValidator.staffId(JWT)).thenReturn(java.util.Optional.of(userId));
+        when(service.blockAtAgency(TOKEN, userId)).thenReturn(CardStatus.BLOCKED);
+
+        mockMvc.perform(post(URL).header("Authorization", JWT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BLOCKED"));
+
+        verify(service, never()).blockForLoss(any(), any());
+    }
 }

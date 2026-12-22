@@ -152,4 +152,22 @@ class CardBlockingServiceTest {
 
         verifyNoInteractions(cardRepository, eventRepository);
     }
+
+    /** CFL-72 : le personnel n'est pas propriétaire de la carte ; la trace garde qui a bloqué, et où. */
+    @Test
+    void agencyBlocksAnyCardAndLeavesItsOwnTrace() {
+        UUID staffId = UUID.randomUUID();
+        when(cardRepository.findByCardTokenForUpdate(TOKEN)).thenReturn(Optional.of(card));
+        when(card.getId()).thenReturn(1L);
+        when(card.getStatus()).thenReturn(
+                CardStatus.ACTIVE, CardStatus.ACTIVE, CardStatus.ACTIVE, CardStatus.BLOCKED);
+
+        assertEquals(CardStatus.BLOCKED, service.blockAtAgency(TOKEN, staffId));
+
+        verify(card).blockForLoss();
+        ArgumentCaptor<CardBlockingEvent> captor = ArgumentCaptor.forClass(CardBlockingEvent.class);
+        verify(eventRepository).save(captor.capture());
+        assertEquals(staffId, captor.getValue().getActorId());
+        assertEquals("LOSS_REPORTED_AT_AGENCY", captor.getValue().getReason());
+    }
 }

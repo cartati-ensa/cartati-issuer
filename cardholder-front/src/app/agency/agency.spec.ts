@@ -116,6 +116,21 @@ describe('Espace Agence', () => {
     expect(logout).toHaveBeenCalled();
   }));
 
+  it('bloque une carte perdue, après confirmation', fakeAsync(() => {
+    start('AGENT');
+    openFile(user(), [{ ...account(), cards: [issued as never] }]);
+    query('.lost').click();
+    fixture.detectChanges();
+    http.expectNone('/api/issuer/cards/t1/block');
+    query('.cards .danger').click();
+    http.expectOne({ method: 'POST', url: '/api/issuer/cards/t1/block' }).flush({ status: 'BLOCKED' });
+    http.expectOne('/api/issuer/accounts?ownerUserId=c1')
+      .flush([{ ...account(), cards: [{ ...issued, status: 'BLOCKED' }] }]);
+    fixture.detectChanges();
+    expect(text()).toContain('La carte •••• 1396 est bloquée');
+    expect(query('.lost')).toBeNull();
+  }));
+
   it('refuse un plafond du jour plus haut que celui du mois, sans appeler la banque', fakeAsync(() => {
     start('AGENT');
     openFile();

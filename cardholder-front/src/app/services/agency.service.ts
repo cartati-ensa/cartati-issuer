@@ -55,6 +55,10 @@ export class AgencyService {
     });
   }
 
+  blockCard(cardToken: string): Observable<unknown> {
+    return this.http.post(`/api/issuer/cards/${encodeURIComponent(cardToken)}/block`, {});
+  }
+
   issueCard(accountNumber: string, cardType: string, dailyLimitCents: number, monthlyLimitCents: number) {
     return this.http.post<IssuedCard>('/api/issuer/cards', {
       accountNumber, cardType, dailyLimitCents, monthlyLimitCents

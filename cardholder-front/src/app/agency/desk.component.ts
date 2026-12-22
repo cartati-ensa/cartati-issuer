@@ -5,9 +5,10 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Observable, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { BankCardComponent } from '../cards/bank-card.component';
+import { CardholderCard } from '../models/cardholder.model';
 import { BankUser, ClientAccount, Handover, passwordHandover } from '../models/agency.model';
 import { AgencyService } from '../services/agency.service';
-import { money, phone, toCents } from '../shared/money';
+import { money, phone, shortPan, toCents } from '../shared/money';
 import { PortraitComponent } from '../shared/portrait.component';
 import { NewAccess, UserFormComponent } from './user-form.component';
 
@@ -45,6 +46,8 @@ export class DeskComponent {
   protected readonly saving = signal(false);
   protected readonly openingAccount = signal(false);
   protected readonly cardFor = signal('');
+  /** Carte pour laquelle l'agent doit confirmer le blocage. */
+  protected readonly cardToBlock = signal('');
   protected readonly askReset = signal(false);
 
   protected readonly tooShort = computed(() => {
@@ -53,6 +56,7 @@ export class DeskComponent {
   });
   protected readonly money = money;
   protected readonly phone = phone;
+  protected readonly shortPan = shortPan;
 
   constructor() {
     // Taper dans la recherche quitte le dossier ouvert
@@ -89,6 +93,7 @@ export class DeskComponent {
     this.notice.set('');
     this.openingAccount.set(false);
     this.askReset.set(false);
+    this.cardToBlock.set('');
     this.cardFor.set('');
     this.seen.update((list) => [client, ...list.filter((other) => other.id !== client.id)].slice(0, 6));
     this.loadAccounts();
@@ -175,6 +180,24 @@ export class DeskComponent {
       error: (error) => this.fail(error.status === 409
         ? 'Ce compte n’est plus actif : il ne peut pas recevoir de carte.'
         : 'La carte n’a pas été confirmée. Rechargez le dossier avant de recommencer.')
+    });
+  }
+
+  blockCard(card: CardholderCard): void {
+    if (this.saving()) {
+      return;
+    }
+    this.start();
+    this.agency.blockCard(card.cardToken).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.cardToBlock.set('');
+        this.notice.set(`La carte ${shortPan(card.maskedPan)} est bloquée. Tous ses paiements sont refusés.`);
+        this.loadAccounts();
+      },
+      error: (error) => this.fail(error.status === 409
+        ? 'Cette carte n’est plus active : il n’y a rien à bloquer.'
+        : 'Le blocage n’a pas été confirmé : la carte paie peut-être encore. Recommencez.')
     });
   }
 

@@ -36,6 +36,9 @@ class AccountControllerTest {
     @Autowired
     private AccountRepository accountRepository;
 
+    @Autowired
+    private com.cartati.issuer.card.CardRepository cardRepository;
+
     @Test
     void creation_retourne201_avecSoldeEnCentimes_etVersionInitialisee() throws Exception {
         mockMvc.perform(post(URL).header(HttpHeaders.AUTHORIZATION, ADMIN)
@@ -135,6 +138,18 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$[0].cards[0].maskedPan").value(org.hamcrest.Matchers.containsString("******")))
                 .andExpect(jsonPath("$[0].cards[0].pan").doesNotExist())
                 .andExpect(jsonPath("$[0].cards[0].cvv").doesNotExist());
+
+        // Opposition au guichet : refusée à un commerçant et à un autre client, acceptée pour l'agent
+        String block = "/api/issuer/cards/"
+                + cardRepository.findAllByOwnerUserId(owner).get(0).getCardToken() + "/block";
+        mockMvc.perform(post(block)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(block).header(HttpHeaders.AUTHORIZATION, TestJwt.bearer("MERCHANT")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(block).header(HttpHeaders.AUTHORIZATION, TestJwt.bearer("CLIENT")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(block).header(HttpHeaders.AUTHORIZATION, agent)).andExpect(status().isOk());
+        mockMvc.perform(get(URL).param("ownerUserId", owner.toString()).header(HttpHeaders.AUTHORIZATION, agent))
+                .andExpect(jsonPath("$[0].cards[0].status").value("BLOCKED"));
     }
 
     @Test

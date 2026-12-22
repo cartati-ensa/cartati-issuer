@@ -29,6 +29,8 @@ h2 + .soft { margin-top: 8px; }
 .balance h3 { color: var(--ink-soft); font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .balance strong { display: block; font-size: clamp(1.8rem, 8vw, 2.4rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; white-space: nowrap; }
 .cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.lost { color: var(--dusk); }
+.ask { margin: 10px 0; }
 .slot { width: 100%; aspect-ratio: 340 / 214; padding: 20px; border: 2px dashed #7d9691; border-radius: 16px; background: transparent; color: var(--bank); font-weight: 700; }
 .slot:hover { border-color: var(--bank); background: var(--surface); }
 

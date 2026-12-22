@@ -26,7 +26,8 @@ npm run build
 ## L'espace Agence (CFL-72)
 Même adresse, même connexion : un agent ou un administrateur arrive sur `/banque/agence`, un client sur son espace. Les
 écrans du personnel sont chargés à la demande, et chaque droit est revérifié par les services.
-- **Guichet** (agent, administrateur) : retrouver ou créer un client, ouvrir un compte, émettre une carte.
+- **Guichet** (agent, administrateur) : retrouver ou créer un client, ouvrir un compte, émettre une carte, bloquer une
+  carte perdue.
 - **Accès** (administrateur) : lister, bloquer, débloquer, redonner un mot de passe, créer agents, commerçants et administrateurs.
 - `agency/handover` : numéro complet, CVV et mot de passe provisoire, affichés une seule fois jusqu'à « C'est remis ».
 - `shared/portrait` : la fenêtre d'une personne, tirée de son identifiant, donc toujours la même.
