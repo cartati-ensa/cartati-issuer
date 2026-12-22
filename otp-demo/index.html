@@ -4,64 +4,143 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <title>Atlas Banque — Mon espace</title>
+  <meta name="theme-color" content="#0b5d55" />
+  <title>Atlas Banque</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="bar">
-    <span class="brand"><span class="mark" aria-hidden="true"></span>Atlas Banque</span>
-    <button id="logout-btn" class="link hidden" type="button">Se déconnecter</button>
+    <div class="bar-in">
+      <span class="brand">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="21" cy="10" r="5" fill="#f4b740"/><path d="M1 27 12 10l6 9 3-4 10 12z" fill="#fff"/></svg>
+        Atlas Banque
+      </span>
+      <button id="logout-btn" class="ghost" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>
+        Se déconnecter
+      </button>
+    </div>
   </header>
 
   <main>
-    <section id="login-view" class="panel" aria-labelledby="login-title">
-      <h1 id="login-title">Mon espace</h1>
-      <p class="muted">Connectez-vous pour confirmer vos paiements en ligne.</p>
-      <form id="login-form" novalidate>
-        <label for="phone">Numéro de téléphone</label>
-        <input id="phone" inputmode="tel" autocomplete="username" placeholder="06 12 34 56 78" required />
-        <label for="password">Mot de passe</label>
-        <input id="password" type="password" autocomplete="current-password" required />
-        <button id="login-btn" class="primary" type="submit">Se connecter</button>
-        <p id="login-error" class="error" role="alert"></p>
-      </form>
+    <!-- Connexion -->
+    <section id="login-view" class="gate" aria-labelledby="login-title">
+      <div class="scene gate-scene" data-phase="day" aria-hidden="true">
+        <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMax slice">
+          <circle class="sun" cx="338" cy="136" r="30"/>
+          <path class="far" d="M0 208 58 158l34 26 62-72 40 44 28-22 58 62 44-40 52 52 40-30 64 56v98H0z"/>
+          <path class="snow" d="m154 112-25 29 12 5 11-8 12 10 13.5-8.500zM324 156l-17 16 10 3 8-5 17 4z"/>
+          <path class="near" d="M0 262 72 210l46 32 60-50 74 58 54-34 62 42 48-28 64 40v40H0z"/>
+        </svg>
+      </div>
+
+      <div class="gate-form">
+        <form id="login-form" novalidate>
+          <h1 id="login-title">Bonjour</h1>
+          <p class="lead">Connectez-vous pour confirmer vos paiements en ligne.</p>
+          <label for="phone">Numéro de téléphone</label>
+          <input id="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="06 12 34 56 78" />
+          <label for="password">Mot de passe</label>
+          <div class="secret">
+            <input id="password" type="password" autocomplete="current-password" />
+            <button class="reveal" type="button" data-for="password" aria-pressed="false">Afficher</button>
+          </div>
+          <p id="login-error" class="error" role="alert"></p>
+          <button id="login-btn" class="primary" type="submit">Se connecter</button>
+        </form>
+
+        <form id="change-form" novalidate hidden>
+          <h1>Choisissez votre mot de passe</h1>
+          <p class="lead">Celui de votre agence est provisoire. Il ne sert qu'une fois.</p>
+          <label for="new-password">Nouveau mot de passe</label>
+          <div class="secret">
+            <input id="new-password" type="password" autocomplete="new-password" maxlength="64" aria-describedby="rules" />
+            <button class="reveal" type="button" data-for="new-password" aria-pressed="false">Afficher</button>
+          </div>
+          <ul id="rules" class="rules">
+            <li data-rule="length">10 caractères ou plus</li>
+            <li data-rule="lower">une minuscule</li>
+            <li data-rule="upper">une majuscule</li>
+            <li data-rule="digit">un chiffre</li>
+          </ul>
+          <p id="change-error" class="error" role="alert"></p>
+          <button id="change-btn" class="primary" type="submit">Enregistrer le mot de passe</button>
+          <button id="change-cancel" class="text" type="button">Revenir à la connexion</button>
+        </form>
+      </div>
     </section>
 
-    <section id="otp-view" class="hidden" aria-labelledby="otp-title">
-      <h1 id="otp-title">Paiements à confirmer</h1>
-      <p class="muted">Recopiez le code dans la page de paiement du marchand. Il n'est valable que pour ce paiement.</p>
+    <!-- Paiements à confirmer -->
+    <section id="otp-view" class="space" aria-labelledby="otp-title" hidden>
+      <div class="space-main">
+        <h1 id="otp-title" tabindex="-1">Paiements à confirmer</h1>
+        <p id="poll-status" class="status" data-state="ok"><span id="poll-text">Mise à jour automatique</span></p>
+        <p id="notice" class="notice" role="status" hidden></p>
+        <p id="announce" class="sr" aria-live="polite"></p>
 
-      <div id="pending-list" aria-live="polite"></div>
-      <p id="empty" class="empty">Aucun paiement en attente. Lancez un paiement en ligne : il apparaîtra ici en quelques secondes.</p>
-      <p id="poll-error" class="error" role="status"></p>
+        <div id="pending-list"></div>
 
-      <details class="manual">
-        <summary>Rechercher avec la référence du paiement</summary>
-        <form id="lookup-form" novalidate>
-          <label for="txid">Référence du paiement</label>
-          <input id="txid" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" />
-          <button id="fetch-btn" class="secondary" type="submit">Afficher le code</button>
-        </form>
-        <p id="lookup-result" class="lookup hidden"></p>
-        <p id="otp-error" class="error" role="alert"></p>
-      </details>
+        <div id="empty" class="empty">
+          <div class="scene" data-phase="night" aria-hidden="true">
+            <svg viewBox="0 0 480 150" preserveAspectRatio="xMidYMax slice">
+              <circle class="moon" cx="352" cy="42" r="15"/>
+              <path class="stars" d="M70 30h.1M128 58h.1M196 24h.1M262 52h.1M416 72h.1M304 20h.1M30 74h.1"/>
+              <path class="far" d="M0 104 52 74l34 18 56-50 40 32 30-16 56 42 44-28 50 34 42-20 76 34v50H0z"/>
+              <path class="near" d="M0 130 72 98l46 20 60-32 74 36 54-20 62 26 48-18 64 24v20H0z"/>
+            </svg>
+          </div>
+          <div class="empty-text">
+            <h2>Rien à confirmer</h2>
+            <p>Payez en ligne avec votre carte : le code apparaît ici en quelques secondes.</p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="space-side">
+        <section class="safety">
+          <h2>Ce code est à vous seul</h2>
+          <p>Saisissez-le uniquement sur la page de paiement que vous avez ouverte. Atlas Banque ne vous le demandera jamais, ni par téléphone ni par message.</p>
+        </section>
+
+        <details class="manual">
+          <summary>Mon paiement n'apparaît pas</summary>
+          <form id="lookup-form" novalidate>
+            <label for="txid">Référence du paiement</label>
+            <input id="txid" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="txid-help" />
+            <p id="txid-help" class="help">Elle est affichée sur la page de paiement du marchand.</p>
+            <p id="otp-error" class="error" role="alert"></p>
+            <button id="fetch-btn" class="secondary" type="submit">Afficher le code</button>
+          </form>
+          <p id="lookup-result" class="lookup" role="status" hidden></p>
+        </details>
+      </aside>
     </section>
   </main>
 
-  <footer>Démonstration du projet CARTATI (ENSA Marrakech). Le code n'est jamais transmis au marchand par la banque.</footer>
+  <footer>Banque fictive, projet CARTATI de l'ENSA Marrakech.</footer>
 
   <template id="pending-item">
     <article class="payment">
-      <div class="payment-head">
-        <span class="amount"></span>
-        <span class="card"></span>
+      <div class="scene" data-phase="day" aria-hidden="true">
+        <svg viewBox="0 0 480 150" preserveAspectRatio="xMidYMax slice">
+          <circle class="sun" cx="352" cy="38" r="22"/>
+          <path class="far" d="M0 104 52 74l34 18 56-50 40 32 30-16 56 42 44-28 50 34 42-20 76 34v50H0z"/>
+          <path class="snow" d="m142 42-19 17 9 4 9-6 9 7 11-7z"/>
+          <path class="near" d="M0 130 72 98l46 20 60-32 74 36 54-20 62 26 48-18 64 24v20H0z"/>
+        </svg>
       </div>
-      <p class="code" aria-label="Code de confirmation"></p>
-      <div class="payment-foot">
-        <span class="expires"></span>
-        <button class="copy secondary" type="button">Copier le code</button>
+      <div class="payment-body">
+        <div class="payment-head">
+          <h2 class="amount"></h2>
+          <p class="card"></p>
+        </div>
+        <p class="code"></p>
+        <div class="payment-foot">
+          <p class="expires"><span class="left"></span></p>
+          <button class="copy secondary" type="button">Copier le code</button>
+        </div>
       </div>
-      <div class="timer" aria-hidden="true"><span></span></div>
     </article>
   </template>
 

@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         ctype = {".html": "text/html; charset=utf-8", ".js": "application/javascript",
-                 ".css": "text/css"}.get(os.path.splitext(target)[1], "application/octet-stream")
+                 ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2"}.get(os.path.splitext(target)[1], "application/octet-stream")
         with open(target, "rb") as fh:
             data = fh.read()
         self.send_response(200)

@@ -12,6 +12,12 @@ banque). Elle ne remplace pas `cardholder-front` (CFL-54/55/56).
    compte à rebours.
 3. Secours : recherche par référence de paiement (`GET /api/v1/cardholder/authorizations/{id}/otp`).
 4. Déconnexion : jeton et codes effacés.
+5. Première connexion : si le mot de passe est provisoire, la page fait choisir le définitif
+   (`POST /api/auth/change-password`) puis ouvre l'espace.
+
+Le soleil qui descend derrière l'Atlas montre le temps restant ; le compte à rebours suit l'heure du serveur
+(en-tête `Date`), pour rester juste sur un téléphone mal réglé. Police Schibsted Grotesk (licence OFL) servie
+depuis ce dossier : aucune ressource externe, conforme à la CSP stricte.
 
 Le code n'est **jamais** transmis au marchand : le porteur le lit ici puis le saisit dans la boutique.
 
@@ -21,7 +27,7 @@ Servie par le Nginx de l'hôte sous `https://cartati-ensa.duckdns.org/porteur/`,
 
 ```bash
 sudo mkdir -p /var/www/cartati-porteur
-sudo cp otp-demo/index.html otp-demo/app.js otp-demo/style.css /var/www/cartati-porteur/
+sudo cp otp-demo/{index.html,app.js,style.css,favicon.svg,atlas.woff2,atlas-font-LICENSE.txt} /var/www/cartati-porteur/
 sudo chmod 644 /var/www/cartati-porteur/*
 ```
 
