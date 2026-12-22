@@ -12,11 +12,15 @@ import com.cartati.issuer.authorization.AuthorizationController;
 import com.cartati.issuer.authorization.AuthorizationResponse;
 import com.cartati.issuer.authorization.AuthorizationService;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
+import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
 import com.cartati.issuer.settlement.AmountExceededException;
 import com.cartati.issuer.settlement.CaptureController;
 import com.cartati.issuer.settlement.OperationResponse;
 import com.cartati.issuer.settlement.RefundController;
+import com.cartati.issuer.settlement.ReversalController;
+import com.cartati.issuer.settlement.ReversalReason;
+import com.cartati.issuer.settlement.ReversalService;
 import com.cartati.issuer.settlement.SettlementService;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
@@ -51,7 +55,8 @@ import org.springframework.test.web.servlet.ResultMatcher;
  * en cas d'échec. Les gardes transverses sur les réponses sont portées par
  * {@link ContractResponseGuards}.
  */
-@WebMvcTest({AuthorizationController.class, CaptureController.class, RefundController.class})
+@WebMvcTest({AuthorizationController.class, CaptureController.class, RefundController.class,
+        ReversalController.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @Import(AuthorizationContractBase.ContractResponseGuards.class)
 public abstract class AuthorizationContractBase {
@@ -80,6 +85,11 @@ public abstract class AuthorizationContractBase {
     private static final UUID REFUND_CONFLICT_TX = UUID.fromString("cccc0007-0000-0000-0000-000000000007");
     private static final UUID REFUND_CONFLICT_OP = UUID.fromString("dddd0003-0000-0000-0000-000000000003");
 
+    // CFL-49 : identifiants des contrats d'annulation.
+    private static final UUID REVERSAL_OK_ID = UUID.fromString("eeee0001-0000-0000-0000-000000000001");
+    private static final UUID REVERSAL_UNKNOWN_ID = UUID.fromString("eeee0002-0000-0000-0000-000000000002");
+    private static final UUID REVERSAL_CAPTURED_ID = UUID.fromString("eeee0003-0000-0000-0000-000000000003");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -88,6 +98,9 @@ public abstract class AuthorizationContractBase {
 
     @MockBean
     private SettlementService settlementService;
+
+    @MockBean
+    private ReversalService reversalService;
 
     @BeforeEach
     void setUp() {
@@ -176,6 +189,22 @@ public abstract class AuthorizationContractBase {
         when(settlementService.refund(argThat(request ->
                 request != null && REFUND_CONFLICT_OP.equals(request.operationId()))))
                 .thenThrow(new IdempotencyConflictException(REFUND_CONFLICT_TX));
+
+        // CFL-49 : annulation (la politique financière réelle est prouvée par ReversalServiceTest).
+        when(reversalService.reverse(argThat(request ->
+                request != null && REVERSAL_OK_ID.equals(request.transactionId())
+                        && request.reason() == ReversalReason.CANCELLATION)))
+                .thenReturn(new OperationResponse(
+                        REVERSAL_OK_ID, null, "SUCCESS", null, "ANNULEE", null, null, null, RESPONDED_AT));
+        when(reversalService.reverse(argThat(request ->
+                request != null && REVERSAL_UNKNOWN_ID.equals(request.transactionId())
+                        && request.reason() == ReversalReason.TIMEOUT)))
+                .thenReturn(new OperationResponse(
+                        REVERSAL_UNKNOWN_ID, null, "NOTHING_TO_REVERSE", null, "ANNULEE", null, null, null,
+                        RESPONDED_AT));
+        when(reversalService.reverse(argThat(request ->
+                request != null && REVERSAL_CAPTURED_ID.equals(request.transactionId()))))
+                .thenThrow(new InvalidTransactionStateException(REVERSAL_CAPTURED_ID));
     }
 
     /**

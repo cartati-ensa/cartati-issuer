@@ -1,0 +1,27 @@
+description: |
+  CFL-49. B -> C : annulation d'un paiement deja capture. Rejet 409 application/problem+json,
+  code INVALID_STATE : il faut un remboursement.
+request:
+  method: POST
+  url: /api/v1/reversals
+  headers:
+    Content-Type: application/json
+    X-Transaction-Id: "eeee0003-0000-0000-0000-000000000003"
+  body:
+    transactionId: "eeee0003-0000-0000-0000-000000000003"
+    reason: "CANCELLATION"
+response:
+  status: 409
+  headers:
+    Content-Type: application/problem+json
+  body:
+    code: "INVALID_STATE"
+    transactionId: "eeee0003-0000-0000-0000-000000000003"
+  matchers:
+    headers:
+      - key: Content-Type
+        regex: "application/problem\\+json.*"
+    body:
+      - path: $.code
+        type: by_regex
+        value: "INVALID_STATE"
