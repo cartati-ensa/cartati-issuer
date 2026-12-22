@@ -1,0 +1,13 @@
+.payment-qr {
+  display: block;
+  text-align: center;
+
+  qrcode {
+    display: inline-block;
+    margin: 0 auto;
+  }
+
+  .unavailable {
+    font-style: italic;
+  }
+}
