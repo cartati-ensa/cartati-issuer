@@ -7,8 +7,6 @@ import com.cartati.issuer.authorization.AuthorizationRecordRepository;
 import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.TransactionIdLock;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -64,7 +62,7 @@ public class ReversalService {
             if (winner == null) {
                 throw exception;
             }
-            return replayOrConflict(winner, fingerprint, request.transactionId());
+            return winner.toResponse();
         }
     }
 
@@ -74,7 +72,9 @@ public class ReversalService {
 
         Optional<PaymentOperation> existing = findOperation(transactionId);
         if (existing.isPresent()) {
-            return replayOrConflict(existing.get(), fingerprint, transactionId);
+            // Contract: the key is the transactionId alone, so a second reversal gets the original response
+            // whatever its reason (e.g. TIMEOUT sent after CANCELLATION). The amount is released only once.
+            return existing.get().toResponse();
         }
 
         AuthorizationRecord record = recordRepository.findByTransactionIdForUpdate(transactionId).orElse(null);
@@ -125,16 +125,6 @@ public class ReversalService {
     private OperationResponse persist(PaymentOperation operation) {
         operationRepository.saveAndFlush(operation);
         return operation.toResponse();
-    }
-
-    private OperationResponse replayOrConflict(PaymentOperation operation, String fingerprint, UUID transactionId) {
-        if (operation.getRequestFingerprint() != null
-                && MessageDigest.isEqual(
-                        operation.getRequestFingerprint().getBytes(StandardCharsets.US_ASCII),
-                        fingerprint.getBytes(StandardCharsets.US_ASCII))) {
-            return operation.toResponse();
-        }
-        throw new com.cartati.issuer.authorization.IdempotencyConflictException(transactionId);
     }
 
     private Instant now() {

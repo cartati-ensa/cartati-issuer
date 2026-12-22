@@ -13,7 +13,6 @@ import com.cartati.issuer.authorization.AuthorizationChannel;
 import com.cartati.issuer.authorization.AuthorizationRecordRepository;
 import com.cartati.issuer.authorization.AuthorizationRequest;
 import com.cartati.issuer.authorization.AuthorizationService;
-import com.cartati.issuer.authorization.IdempotencyConflictException;
 import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.card.Card;
 import com.cartati.issuer.card.CardHasher;
@@ -134,7 +133,7 @@ class ReversalServiceTest {
     }
 
     @Test
-    void identicalReversalReplayIsExactAndDifferentPayloadConflicts() {
+    void anyLaterReversalReplaysTheFirstResponseWhateverItsReason() {
         UUID transactionId = authorize(AuthorizationChannel.POS);
         ReversalRequest request = request(transactionId, ReversalReason.TECHNICAL_ERROR);
 
@@ -144,8 +143,8 @@ class ReversalServiceTest {
         assertThat(replay).isEqualTo(first);
         assertThat(operationRepository.count()).isEqualTo(1);
         assertThat(account().getReservedBalance()).isEqualByComparingTo("0.00");
-        assertThatThrownBy(() -> reversalService.reverse(request(transactionId, ReversalReason.TIMEOUT)))
-                .isInstanceOf(IdempotencyConflictException.class);
+        // Contract: key = transactionId only, no 409 for a different reason
+        assertThat(reversalService.reverse(request(transactionId, ReversalReason.TIMEOUT))).isEqualTo(first);
         assertThat(operationRepository.count()).isEqualTo(1);
         assertThat(account().getReservedBalance()).isEqualByComparingTo("0.00");
     }
