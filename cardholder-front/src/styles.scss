@@ -1,16 +1,125 @@
-* {
+// Atlas Banque : tout part du même paysage. Le ciel suit l'heure du Maroc, les sommets sont les paiements.
+@font-face {
+  font-family: 'Atlas';
+  src: url('./atlas.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  --ink: #14312d;
+  --ink-soft: #4b625e;
+  --mist: #e9f1ef;
+  --surface: #fff;
+  --line: #d3dfdc;
+  --bank: #0b5d55;
+  --bank-dark: #07423d;
+  --ridge: #2f8278;
+  --sun: #f4b740;
+  --dusk: #b8432f;
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #172033;
-  background: #f4f7fb;
+  min-height: 100dvh;
+  background: var(--mist);
+  color: var(--ink);
+  font: 400 1rem/1.5 'Atlas', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
 }
 
-button,
-input {
-  font: inherit;
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1:focus { outline: none; }
+
+button, input { font: inherit; }
+button { cursor: pointer; color: inherit; }
+button:disabled { cursor: progress; opacity: 0.65; }
+
+:is(a, button, input):focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.btn {
+  min-height: 48px;
+  padding: 0 18px;
+  border: 2px solid var(--bank);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bank);
+  font-weight: 700;
+
+  &:hover { background: var(--mist); }
+
+  &.solid { background: var(--bank); color: #fff; }
+  &.solid:hover { background: var(--bank-dark); }
+  &.danger { border-color: var(--dusk); background: var(--dusk); color: #fff; }
+}
+
+.error { color: var(--dusk); font-weight: 600; }
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// Connexion et premier mot de passe : le paysage d'un côté, le formulaire de l'autre
+.gate {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+
+  app-landscape { height: 210px; }
+
+  .gate-form { flex: 1; padding: 28px 20px 40px; }
+  form { width: 100%; max-width: 400px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.12; letter-spacing: -0.02em; text-wrap: balance; }
+  .lead { margin-top: 8px; color: var(--ink-soft); }
+  label { display: block; margin: 18px 0 6px; font-weight: 600; }
+
+  input {
+    width: 100%;
+    min-height: 52px;
+    padding: 0 14px;
+    border: 1.5px solid #7d9691;
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+  }
+
+  .help { margin-top: 8px; color: var(--ink-soft); font-size: 0.94rem; }
+  .info { margin-top: 14px; padding: 10px 14px; border-left: 4px solid var(--sun); background: var(--mist); }
+  .error { margin-top: 12px; }
+  .btn { width: 100%; min-height: 52px; margin-top: 18px; }
+
+  @media (min-width: 860px) {
+    flex-direction: row;
+
+    app-landscape { flex: 1.2; height: auto; }
+    .gate-form { display: grid; align-items: center; padding: 40px 56px; }
+    h1 { font-size: 2.6rem; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

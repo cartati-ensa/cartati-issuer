@@ -1,0 +1,120 @@
+:host {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: size;
+  --sky-top: #a9d6d3;
+  --sky-low: #e3f1ee;
+  --far: #7fb5ae;
+  --rock: #2f8278;
+  --near: #0b5d55;
+  --snow: #fff;
+  --orb: #f4b740;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 78%);
+}
+
+:host([data-phase='dawn']) {
+  --sky-top: #b9d3de;
+  --sky-low: #fbdcae;
+  --far: #c3a59b;
+  --rock: #56827f;
+  --near: #14504b;
+  --snow: #fff1dd;
+}
+
+:host([data-phase='dusk']) {
+  --sky-top: #f3bd8a;
+  --sky-low: #f7dcaa;
+  --far: #cf8268;
+  --rock: #7d4a4b;
+  --near: #34303c;
+  --snow: #ffe3c4;
+  --orb: #d9542f;
+}
+
+:host([data-phase='night']) {
+  --sky-top: #0a2430;
+  --sky-low: #1d4f55;
+  --far: #1c4850;
+  --rock: #12353b;
+  --near: #081f24;
+  --snow: #a9c8cb;
+  --orb: #f3efe0;
+}
+
+svg, .sky, .summits {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+}
+
+.sky { inset: 0; }
+// Hauteur bornée par la largeur : sur un téléphone les pentes restent des montagnes, pas des aiguilles
+.far { height: min(52%, 50cqw); }
+.range, .summits { height: min(46%, 42cqw); }
+.near { height: min(17%, 17cqw); }
+
+.far path { fill: var(--far); }
+.rock { fill: var(--rock); }
+.snow { fill: var(--snow); }
+.near path { fill: var(--near); }
+
+.orb {
+  position: absolute;
+  left: var(--x);
+  width: clamp(46px, 6vw, 82px);
+  aspect-ratio: 1;
+  margin: calc(clamp(46px, 6vw, 82px) / -2);
+  border-radius: 50%;
+  background: var(--orb);
+}
+
+.star {
+  position: absolute;
+  border-radius: 50%;
+  background: #f3efe0;
+}
+
+@container (max-width: 620px) {
+  .orb { left: max(var(--x), 88%); }
+  .star { display: none; }
+}
+
+// Un repère au sommet, une grande zone à toucher dessous
+.summits button {
+  position: absolute;
+  bottom: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translateX(-50%);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    border: 2px solid var(--near);
+    border-radius: 50%;
+    background: var(--orb);
+    transform: scale(0);
+    transition: transform 0.18s ease-out;
+  }
+
+  &:hover::before,
+  &:focus-visible::before { transform: scale(1); }
+  &[aria-pressed='true']::before { transform: scale(1.35); }
+  &:focus-visible { outline-offset: -3px; }
+}
+
+// Une seule animation, à l'arrivée : l'Atlas se soulève, puis l'astre se lève
+.range { transform-origin: bottom; animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.orb { animation: orb 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes rise { from { transform: scaleY(0.12); } }
+@keyframes orb { from { transform: translateY(180px); } }

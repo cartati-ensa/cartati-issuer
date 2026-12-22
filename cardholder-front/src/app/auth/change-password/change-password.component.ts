@@ -1,15 +1,14 @@
-import { CommonModule } from '@angular/common';
 import { Component } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LandscapeComponent } from '../../shared/landscape.component';
 import { AuthService } from '../auth.service';
 
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
-  templateUrl: './change-password.component.html',
-  styleUrl: './change-password.component.scss'
+  imports: [ReactiveFormsModule, LandscapeComponent],
+  templateUrl: './change-password.component.html'
 })
 export class ChangePasswordComponent {
   readonly form;

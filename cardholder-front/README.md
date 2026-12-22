@@ -1,6 +1,7 @@
 # cardholder-front
 
-Application porteur (Angular 18) : solde, cartes et plafonds, opérations, blocage (CFL-54). Cartes virtuelles : CFL-55.
+**Atlas Banque**, application porteur (Angular 18) : solde, cartes et plafonds, paiements, blocage (CFL-54), et code de
+confirmation des paiements en ligne (CFL-48). Cartes virtuelles : CFL-55.
 
 ```bash
 npm ci
@@ -12,7 +13,15 @@ npm run build
 - Appels backend **uniquement via la Gateway** : `/api/...`. Le JWT reste en mémoire, jamais dans le navigateur.
 - Montants reçus en centimes, PAN toujours masqué.
 - **Solde disponible = solde du compte − montant réservé** (paiements autorisés, pas encore débités).
-- Le code de confirmation d'un paiement (CFL-48) s'affiche dans l'autre page : `/porteur/` (dossier `otp-demo`).
+- L'ancienne page de codes `/porteur/` (dossier `otp-demo`) reste en ligne tant que la boutique y renvoie.
+
+## Le paysage
+- `shared/sky.ts` : le ciel (aube, jour, couchant, nuit) suit l'heure du Maroc.
+- `shared/ridge.ts` : dessin des montagnes, déterministe. Sur l'accueil, chaque sommet est un des 9 derniers paiements
+  réussis : plus le montant est grand, plus il est haut.
+- `cards/bank-card` : le paysage d'une carte est tiré de ses quatre derniers chiffres, donc toujours le même.
+- `codes/payment-codes` : le soleil descend derrière l'Atlas pendant les 5 minutes de validité du code.
+- Police Schibsted Grotesk (licence OFL) servie par l'application, aucune ressource externe.
 
 ## Mise en ligne
 Sur `main`, Jenkins construit l'image puis lance `deploy/cardholder-front.sh` : conteneur `cartati-cardholder-front` sur
