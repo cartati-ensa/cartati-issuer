@@ -3,8 +3,24 @@ import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { CardholderAccount, CardholderCard, CardholderOperationPage } from '../models/cardholder.model';
+import { CardholderAccount, CardholderCard, CardholderOperation, CardholderOperationPage } from '../models/cardholder.model';
 import { CardholderService } from '../services/cardholder.service';
+
+const STATUS_LABELS: Record<string, string> = {
+  ACTIVE: 'Active', BLOCKED: 'Bloquée', EXPIRED: 'Expirée', CANCELLED: 'Annulée',
+  EN_ATTENTE: 'En attente du code', AUTORISEE: 'Autorisé', REFUSEE: 'Refusé', ANNULEE: 'Annulé',
+  CAPTUREE: 'Payé', REMBOURSEE: 'Remboursé'
+};
+
+const ACCOUNT_LABELS: Record<string, string> = { ACTIVE: 'Actif', BLOCKED: 'Bloqué', CLOSED: 'Clôturé' };
+
+const TYPE_LABELS: Record<string, string> = { DEBIT: 'Débit', CREDIT: 'Crédit', PREPAID: 'Prépayée' };
+
+const DECLINE_LABELS: Record<string, string> = {
+  SOLDE_INSUFFISANT: 'Solde insuffisant', CARTE_BLOQUEE: 'Carte bloquée', CARTE_EXPIREE: 'Carte expirée',
+  PLAFOND_DEPASSE: 'Plafond dépassé', OTP_INVALIDE: 'Code invalide ou expiré',
+  SUSPICION_FRAUDE: 'Paiement jugé suspect', BANQUE_INDISPONIBLE: 'Banque indisponible'
+};
 
 @Component({
   selector: 'app-dashboard',
@@ -64,7 +80,7 @@ export class DashboardComponent implements OnInit {
         this.errorMessage = '';
       },
       error: () => {
-        this.errorMessage = 'Impossible de charger les operations.';
+        this.errorMessage = 'Impossible de charger les opérations.';
       }
     });
   }
@@ -73,7 +89,7 @@ export class DashboardComponent implements OnInit {
     if (card.status !== 'ACTIVE') {
       return;
     }
-    if (!window.confirm(`Bloquer la carte ${card.maskedPan} ?`)) {
+    if (!window.confirm(`Bloquer la carte ${this.pan(card.maskedPan)} ?`)) {
       return;
     }
 
@@ -84,24 +100,56 @@ export class DashboardComponent implements OnInit {
       next: (response) => {
         card.status = response.status;
         this.blockingCardToken = null;
-        this.actionMessage = response.message;
+        this.actionMessage = `La carte ${this.pan(card.maskedPan)} est bloquée.`;
       },
       error: (error) => {
         this.blockingCardToken = null;
         this.actionError = error.status === 409
-          ? 'Cette carte ne peut pas etre bloquee dans son statut actuel.'
-          : 'Le blocage de la carte a echoue.';
+          ? 'Cette carte ne peut pas être bloquée dans son statut actuel.'
+          : 'Le blocage de la carte a échoué.';
       }
     });
   }
 
+  /** Solde disponible : le solde du compte moins les paiements autorisés, pas encore débités. */
+  available(account: CardholderAccount): number {
+    return account.balanceCents - account.reservedBalanceCents;
+  }
+
+  pan(maskedPan: string | null): string {
+    return maskedPan ? `${maskedPan.slice(0, 4)} •••• ${maskedPan.slice(-4)}` : 'Carte inconnue';
+  }
+
+  statusLabel(status: string): string {
+    return STATUS_LABELS[status] ?? status;
+  }
+
+  accountLabel(status: string): string {
+    return ACCOUNT_LABELS[status] ?? status;
+  }
+
+  typeLabel(type: string): string {
+    return TYPE_LABELS[type] ?? type;
+  }
+
+  details(operation: CardholderOperation): string {
+    if (operation.declineCode) {
+      return DECLINE_LABELS[operation.declineCode] ?? operation.declineCode;
+    }
+    if (operation.refundedAmountCents) {
+      return `${this.cents(operation.refundedAmountCents)} remboursés`;
+    }
+    return operation.authorizationCode ? `Autorisation ${operation.authorizationCode}` : '-';
+  }
+
   cents(value: number | null): string {
     if (value === null) {
-      return 'Illimite';
+      return 'Illimité';
     }
-    return new Intl.NumberFormat('fr-MA', {
+    return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
       currency: 'MAD',
+      currencyDisplay: 'code',
       minimumFractionDigits: 2
     }).format(value / 100);
   }

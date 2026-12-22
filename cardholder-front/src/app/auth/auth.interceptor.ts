@@ -15,9 +15,11 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(authenticatedRequest).pipe(
     catchError((error) => {
-      if (error.status === 401) {
+      // Un 401 de /api/auth/ veut dire « mot de passe incorrect » : l'écran concerné affiche le message.
+      // Ailleurs, le jeton a expiré : retour à la connexion avec l'explication.
+      if (error.status === 401 && !request.url.startsWith('/api/auth/')) {
         auth.logout();
-        void router.navigate(['/login']);
+        void router.navigate(['/login'], { queryParams: { sessionExpired: 'true' } });
       }
       return throwError(() => error);
     })

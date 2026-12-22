@@ -1,15 +1,32 @@
 # cardholder-front
 
-Application porteur (Angular) : solde, opérations, blocage CFL-54 · cartes virtuelles CFL-55.
+Application porteur (Angular 18) : solde, cartes et plafonds, opérations, blocage (CFL-54). Cartes virtuelles : CFL-55.
 
-Pas encore généré : la première personne qui commence le front lance, **depuis la racine du dépôt** :
 ```bash
-npx @angular/cli@18 new cardholder-front --routing --style=scss --skip-git
+npm ci
+npm start          # http://localhost:4200, /api envoyé vers la Gateway (localhost:8080)
+npm run test:ci    # tests sans interface (CHROME_BIN si Chrome n'est pas trouvé)
+npm run build
 ```
-puis supprime ce README (Angular en crée un) et ouvre une PR.
 
-- Appels backend **uniquement via la Gateway** : `http://localhost:8080/api/...`
-- Montants affichés depuis des centimes, PAN toujours masqué (`**** **** **** 1234`)
+- Appels backend **uniquement via la Gateway** : `/api/...`. Le JWT reste en mémoire, jamais dans le navigateur.
+- Montants reçus en centimes, PAN toujours masqué.
+- **Solde disponible = solde du compte − montant réservé** (paiements autorisés, pas encore débités).
+- Le code de confirmation d'un paiement (CFL-48) s'affiche dans l'autre page : `/porteur/` (dossier `otp-demo`).
+
+## Mise en ligne
+Sur `main`, Jenkins construit l'image puis lance `deploy/cardholder-front.sh` : conteneur `cartati-cardholder-front` sur
+`127.0.0.1:8092`. Une seule fois, le Nginx de la VM doit publier `/banque/` (dans le bloc `server` en 443) :
+
+```nginx
+    location = /banque { return 301 /banque/; }
+    location /banque/ {
+        proxy_pass http://127.0.0.1:8092/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+```
 
 ## Version mobile (CFL-56)
 Ionic + Capacitor, dans `cardholder-mobile/` à côté de ce dossier :
@@ -17,4 +34,3 @@ Ionic + Capacitor, dans `cardholder-mobile/` à côté de ce dossier :
 npm i -g @ionic/cli
 ionic start cardholder-mobile blank --type=angular --capacitor
 ```
-

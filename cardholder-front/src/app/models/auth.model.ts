@@ -5,7 +5,7 @@ export interface LoginRequest {
 
 export interface LoginResponse {
   userId: string;
-  role: 'ADMIN' | 'AGENT' | 'CLIENT';
+  role: 'ADMIN' | 'AGENT' | 'CLIENT' | 'MERCHANT';
   passwordChangeRequired: boolean;
   token: string;
 }

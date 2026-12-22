@@ -17,6 +17,7 @@
   margin: 0 auto;
   padding: 1.25rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 
@@ -103,6 +104,7 @@ table {
 
 th,
 td {
+  white-space: nowrap;
   text-align: left;
   padding: 0.75rem;
   border-bottom: 1px solid #edf1f6;
@@ -123,6 +125,10 @@ td {
 .state,
 .empty {
   color: #667085;
+}
+
+.hint {
+  margin: 0 0 1rem;
 }
 
 .error {

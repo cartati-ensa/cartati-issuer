@@ -20,7 +20,7 @@ describe('DashboardComponent', () => {
         monthlyLimitCents: 300000
       }]),
       operations: () => of({ content: [], number: 0, size: 20, totalElements: 0, totalPages: 0, first: true, last: true }),
-      blockCard: () => of({ cardToken: 'opaque-card-token', status: 'BLOCKED', message: 'Carte bloquee avec succes' })
+      blockCard: () => of({ cardToken: 'opaque-card-token', status: 'BLOCKED', message: 'ok' })
     };
 
     TestBed.configureTestingModule({
@@ -38,5 +38,10 @@ describe('DashboardComponent', () => {
     expect(fixture.componentInstance.accounts.length).toBe(1);
     expect(fixture.componentInstance.cards.length).toBe(1);
     expect(fixture.componentInstance.operations?.content).toEqual([]);
+
+    // 125,50 au compte, 20,00 réservés : 105,50 disponibles
+    const text = (fixture.nativeElement as HTMLElement).querySelector('.account-card')!.textContent!;
+    expect(text.replace(/\s/g, ' ')).toMatch(/Solde disponible\s*105,50/);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('4000 •••• 7890');
   });
 });
