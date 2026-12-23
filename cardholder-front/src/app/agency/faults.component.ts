@@ -36,6 +36,9 @@ export const FAULTS: { mode: FaultMode; name: string; happens: string; expected:
   template: `
     <p class="lead">Déclenchez une panne, puis payez dans la boutique. Elle touche tous les nouveaux paiements, pour
       tout le monde, jusqu’à ce que vous l’arrêtiez.</p>
+    <p class="breaker"><strong>Si la banque échoue trop souvent</strong>Après 3 échecs sur les 5 derniers paiements,
+      elle n’est plus appelée : les suivants sont refusés aussitôt (banque indisponible). Une fois la panne arrêtée,
+      attendez 15 secondes avant de payer.</p>
     <ul>
       @for (fault of faults; track fault.mode) {
         <li [class.on]="active() === fault.mode">
@@ -53,6 +56,8 @@ export const FAULTS: { mode: FaultMode; name: string; happens: string; expected:
     </ul>`,
   styles: `
     .lead { max-width: 62ch; font-size: 1.12rem; }
+    .breaker { margin-top: 18px; max-width: 62ch; color: var(--ink-soft); }
+    .breaker strong { display: block; color: var(--ink); }
     ul { display: grid; gap: 0 72px; margin-top: 28px; grid-template-columns: minmax(0, 1fr); }
     li { display: grid; align-content: start; justify-items: start; gap: 8px; padding: 26px 0; border-top: 2px solid var(--bank); }
     li.on { border-top: 8px solid var(--dusk); padding-top: 20px; }
