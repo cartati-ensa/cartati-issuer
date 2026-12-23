@@ -34,6 +34,8 @@ export interface UserPage {
   page: { number: number; size: number; totalElements: number; totalPages: number };
 }
 
+export type FaultMode = 'BANQUE_LENTE' | 'BANQUE_INDISPONIBLE' | 'REPONSE_PERDUE' | 'MESSAGE_DUPLIQUE';
+
 export interface UserFilter {
   role?: Role;
   status?: 'BLOCKED';

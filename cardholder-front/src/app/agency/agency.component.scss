@@ -38,6 +38,24 @@ h1 { font-size: clamp(2.1rem, 9vw, 3.5rem); font-weight: 800; line-height: 1.02;
   font-size: 1.15rem;
 }
 
+// Panne : l'Atlas perd ses couleurs derrière les arcs
+.view app-landscape { transition: filter 0.6s; }
+.down app-landscape { filter: grayscale(1) brightness(0.6) contrast(1.15); }
+.down .edge { stroke: #e07a63; }
+.alarm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 24px;
+  padding: 12px 20px;
+  background: var(--dusk);
+  color: #fff;
+
+  .btn { min-height: 44px; border-color: #fff; color: #fff; }
+  .btn:hover { background: #fff; color: var(--dusk); }
+}
+
 // Le comptoir : étoiles à huit branches (khatam), posées bord à bord
 .zellige {
   height: 36px;
