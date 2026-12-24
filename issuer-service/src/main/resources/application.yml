@@ -51,6 +51,12 @@ cartati:
     # configurable, validée strictement positive au démarrage. Défaut 2 h.
     virtual-card:
       validity: 2h
+    reconciliation:
+      issuer-id: ${ISSUER_ID:issuer-service}
+      kafka:
+        enabled: ${RECONCILIATION_KAFKA_ENABLED:false}
+        topic: ${RECONCILIATION_TOPIC:cartati.settlement}
+        group-id: ${RECONCILIATION_KAFKA_GROUP_ID:issuer-service}
 
 bankati:
   jwt:
