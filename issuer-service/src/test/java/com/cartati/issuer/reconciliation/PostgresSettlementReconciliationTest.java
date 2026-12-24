@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -69,6 +70,9 @@ class PostgresSettlementReconciliationTest {
 
     @Autowired
     private AccountRepository accountRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Account account;
     private Card card;
@@ -345,6 +349,32 @@ class PostgresSettlementReconciliationTest {
         assertThat(corrected.getPreviousFile().getId()).isEqualTo(first.getId());
         assertThat(fileRepository.findById(first.getId()).orElseThrow().isLatestValid()).isFalse();
         assertThat(corrected.isLatestValid()).isTrue();
+    }
+
+    /** Fichier valide, puis fichier refusé, puis fichier corrigé : le dernier doit remplacer le premier. */
+    @Test
+    void validFileAfterARejectedOneReplacesTheFirstValidFile() {
+        // Index de la migration V9 : ici le schéma vient d'Hibernate, qui ne le crée pas.
+        jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_reconciliation_latest_valid "
+                + "ON reconciliation_files (issuer_id, settlement_date) WHERE latest_valid = TRUE");
+
+        ReconciliationFile first = processEmptyFile("1.0", 1);
+        ReconciliationFile rejected = processEmptyFile("9.9", 2);
+        ReconciliationFile corrected = processEmptyFile("1.0", 3);
+
+        assertThat(rejected.getValidationStatus()).isEqualTo("FAILED_VALIDATION");
+        assertThat(corrected.getProcessingStatus()).isEqualTo("RECONCILED");
+        assertThat(corrected.isLatestValid()).isTrue();
+        assertThat(fileRepository.findById(first.getId()).orElseThrow().isLatestValid()).isFalse();
+    }
+
+    private ReconciliationFile processEmptyFile(String formatVersion, int sequence) {
+        return reconciliationService.process(
+                "CARTATI_SETTLEMENT_issuer-service_20261214_%03d.csv".formatted(sequence),
+                "H;" + formatVersion + ";issuer-service;2026-12-14;2026-12-15T00:05:00Z;" + UUID.randomUUID()
+                        + "\nT;0;0;0;0;0;0\n",
+                "MANUAL",
+                null);
     }
 
     private AuthorizationRecord authorizationRecord(UUID transactionId) {

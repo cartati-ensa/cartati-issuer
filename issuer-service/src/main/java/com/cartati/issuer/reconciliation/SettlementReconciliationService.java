@@ -279,7 +279,9 @@ public class SettlementReconciliationService {
                         file.getIssuerId(),
                         file.getSettlementDate())) {
             latest.clearLatestValid();
-            fileRepository.save(latest);
+            // Écrit tout de suite : la base n'accepte qu'un seul « dernier fichier valide » par journée, et
+            // Hibernate pourrait sinon enregistrer le nouveau avant d'avoir retiré l'ancien.
+            fileRepository.saveAndFlush(latest);
         }
 
         file.markReconciled(
