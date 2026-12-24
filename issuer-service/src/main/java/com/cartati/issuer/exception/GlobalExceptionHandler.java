@@ -6,6 +6,7 @@ import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.MissingAuthorizationCvvException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
 import com.cartati.issuer.authorization.UnmappedAuthorizationOutcomeException;
+import com.cartati.issuer.reconciliation.SettlementValidationException;
 import com.cartati.issuer.settlement.AmountExceededException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -102,6 +103,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthorizationRequestMismatchException.class)
     ProblemDetail handleAuthorizationRequestMismatch(AuthorizationRequestMismatchException ex) {
         ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.getMessage());
+        problem.setProperty("code", "VALIDATION_ERROR");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    /** CFL-62 : nom de fichier invalide, ou numéro déjà dépassé. La demande est fausse, pas le serveur. */
+    @ExceptionHandler(SettlementValidationException.class)
+    ProblemDetail handleSettlementValidation(SettlementValidationException ex) {
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Fichier de compensation refusé", ex.getMessage());
         problem.setProperty("code", "VALIDATION_ERROR");
         problem.setProperty("timestamp", Instant.now());
         return problem;

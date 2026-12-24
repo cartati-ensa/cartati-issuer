@@ -7,16 +7,19 @@ import { LandscapeComponent } from '../shared/landscape.component';
 import { ARCH } from '../shared/portrait.component';
 import { moroccanHour, skyAt } from '../shared/sky';
 import { DeskComponent } from './desk.component';
+import { GapsComponent } from './gaps.component';
 import { FAULTS, FaultsComponent } from './faults.component';
 import { HandoverComponent } from './handover.component';
 import { PeopleComponent } from './people.component';
+
+type Tab = 'clients' | 'people' | 'faults' | 'gaps';
 
 /** Espace Agence : la banque vue de l'intérieur. Derrière les arcs, le même Atlas que celui des clients. */
 @Component({
   selector: 'app-agency',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LandscapeComponent, DeskComponent, PeopleComponent, HandoverComponent, FaultsComponent],
+  imports: [LandscapeComponent, DeskComponent, PeopleComponent, HandoverComponent, FaultsComponent, GapsComponent],
   templateUrl: './agency.component.html',
   styleUrl: './agency.component.scss'
 })
@@ -31,7 +34,7 @@ export class AgencyComponent implements OnInit {
   protected readonly wall = `M-1-1H101V127H-1Z${ARCH}`;
   protected readonly opening = ARCH;
 
-  readonly tab = signal<'clients' | 'people' | 'faults'>('clients');
+  readonly tab = signal<Tab>('clients');
   readonly query = signal('');
   readonly me = signal<BankUser | null>(null);
   /** Reste affiché, quoi que fasse l'agent, tant qu'il n'a pas confirmé la remise. */
@@ -43,7 +46,8 @@ export class AgencyComponent implements OnInit {
   protected readonly faultError = signal('');
   protected readonly faultName = computed(() => FAULTS.find((fault) => fault.mode === this.fault())?.name ?? '');
   protected readonly title = computed(() => ({
-    clients: 'Qui est au guichet ?', people: 'Qui a les clés ?', faults: 'Et si la banque tombe ?'
+    clients: 'Qui est au guichet ?', people: 'Qui a les clés ?', faults: 'Et si la banque tombe ?',
+    gaps: 'Le compte est bon ?'
   })[this.tab()]);
 
   protected readonly leaving = signal(false);
@@ -59,7 +63,7 @@ export class AgencyComponent implements OnInit {
     }
   }
 
-  show(tab: 'clients' | 'people' | 'faults'): void {
+  show(tab: Tab): void {
     this.tab.set(tab);
     this.query.set('');
     if (tab === 'faults') {

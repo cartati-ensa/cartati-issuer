@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
-  BankUser, ClientAccount, CreatedUser, FaultMode, IssuedCard, NewUser, UserFilter, UserPage
+  BankUser, ClientAccount, CreatedUser, FaultMode, IssuedCard, NewUser, SettlementReport, UserFilter, UserPage
 } from '../models/agency.model';
 
 /** Espace Agence : opérations du personnel. Les droits sont vérifiés par les services, pas ici. */
@@ -53,6 +53,12 @@ export class AgencyService {
     return mode
       ? this.http.put(this.faultUrl, null, { params: { mode }, responseType: 'text' })
       : this.http.delete(this.faultUrl, { responseType: 'text' });
+  }
+
+  /** CFL-62 : les derniers fichiers du soir comparés aux comptes de la banque, du plus récent au plus ancien. */
+  settlements(): Observable<SettlementReport[]> {
+    return this.http.get<{ content: SettlementReport[] }>('/api/v1/reconciliation/files', { params: { size: 60 } })
+      .pipe(map((page) => page.content));
   }
 
   accounts(clientId: string): Observable<ClientAccount[]> {

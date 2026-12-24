@@ -31,6 +31,8 @@ Même adresse, même connexion : un agent ou un administrateur arrive sur `/banq
   carte perdue.
 - **Accès** (administrateur) : lister, bloquer, débloquer, redonner un mot de passe, créer agents, commerçants et administrateurs.
 - **Pannes** (administrateur, CFL-43) : déclencher et arrêter une panne simulée ; un bandeau la signale partout.
+- **Écarts** (administrateur, CFL-62) : fichier du soir envoyé par le switch comparé aux comptes de la banque ; un
+  carreau par paiement, un trou quand il manque d'un côté.
 - `agency/handover` : numéro complet, CVV et mot de passe provisoire, affichés une seule fois jusqu'à « C'est remis ».
 - `shared/portrait` : la fenêtre d'une personne, tirée de son identifiant, donc toujours la même.
 

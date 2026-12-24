@@ -3,9 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
-import { BankUser, ClientAccount } from '../models/agency.model';
+import { BankUser, ClientAccount, Discrepancy, SettlementReport } from '../models/agency.model';
 import { toCents } from '../shared/money';
 import { AgencyComponent } from './agency.component';
+import { byDay, tilesOf } from './gaps.component';
 
 const user = (values: Partial<BankUser> = {}): BankUser => ({
   id: 'c1', phoneNumber: '0612345678', firstName: 'Yasmine', lastName: 'Tazi', email: null, role: 'CLIENT',
@@ -239,5 +240,52 @@ describe('Espace Agence', () => {
     expect(toCents('abc')).toBeNull();
     expect(toCents('-5')).toBeNull();
     expect(toCents('1,234')).toBeNull();
+  });
+
+  const report = (values: Partial<SettlementReport> = {}): SettlementReport => ({
+    fileId: 'f1', filename: 'CARTATI_SETTLEMENT_issuer-service_20261222_001.csv', issuerId: 'issuer-service',
+    settlementDate: '2026-12-22', sequenceNumber: 1, validationStatus: 'VALID', validationError: null,
+    matchingCount: 3, discrepancyCount: 0, captureCount: 3, captureTotal: 45000, refundCount: 0, refundTotal: 0,
+    latestValid: true, discrepancies: [], ...values
+  });
+  const gap = (values: Partial<Discrepancy> = {}): Discrepancy => ({
+    transactionId: 'tx-1', refundId: null, movementType: 'CAPTURE', discrepancyType: 'MISSING_AT_ISSUER',
+    expectedAmount: null, receivedAmount: 12000, expectedStatus: null, receivedStatus: 'CAPTUREE', ...values
+  });
+
+  it('montre le trou laissé par un paiement que la banque n’a pas', fakeAsync(() => {
+    start('ADMIN');
+    query('nav button:nth-child(4)').click();
+    fixture.detectChanges();
+    http.expectOne('/api/v1/reconciliation/files?size=60').flush({ content: [
+      report({ settlementDate: '2026-12-23', discrepancies: [gap()] }), report()
+    ] });
+    fixture.detectChanges();
+    expect(text()).toContain('1 écart');
+    expect(text()).toContain('Le switch a compté ce paiement, la banque ne l’a pas.');
+    expect(page().querySelectorAll('.mosaic svg').length).toBe(4);
+    expect(page().querySelectorAll('.mosaic .hole').length).toBe(1);
+
+    query('app-gaps nav li:nth-child(2) button').click();
+    fixture.detectChanges();
+    expect(query('.verdict').textContent).toContain('Tout concorde');
+    expect(page().querySelectorAll('.mosaic .hole').length).toBe(0);
+  }));
+
+  it('garde une ligne par journée : dernier fichier accepté, et refus d’un fichier plus récent', () => {
+    const [day] = byDay([
+      report({ sequenceNumber: 3, validationStatus: 'FAILED_VALIDATION', validationError: 'total faux', latestValid: false }),
+      report({ sequenceNumber: 2 }),
+      report({ sequenceNumber: 1, latestValid: false })
+    ]);
+    expect(day.report!.sequenceNumber).toBe(2);
+    expect(day.refusal).toBe('total faux');
+  });
+
+  it('ne cache jamais un écart, même sur une grosse journée', () => {
+    const tiles = tilesOf(report({ matchingCount: 5000, discrepancies: [gap(), gap({ discrepancyType: 'AMOUNT_MISMATCH' })] }));
+    expect(tiles.length).toBe(120);
+    expect(tiles.filter((tile) => tile !== 'ok')).toEqual(['hole', 'cracked']);
+    expect(tilesOf(report({ matchingCount: 0, discrepancies: Array(130).fill(gap()) })).every((tile) => tile === 'hole')).toBeTrue();
   });
 });

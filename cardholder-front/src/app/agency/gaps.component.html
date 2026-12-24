@@ -1,0 +1,88 @@
+<svg class="defs" aria-hidden="true">
+  <symbol id="khatam" viewBox="0 0 36 36">
+    <path class="star" d="M7.5 7.5h6.1L18 3.2l4.4 4.3h6.1v6.1l4.3 4.4-4.3 4.4v6.1h-6.1L18 32.8l-4.4-4.3H7.5v-6.1L3.2 18l4.3-4.4z" />
+    <path class="heart" d="M12.5 12.5h3.2l2.3-2.3 2.3 2.3h3.2v3.2l2.3 2.3-2.3 2.3v3.2h-3.2L18 25.8l-2.3-2.3h-3.2v-3.2L10.2 18l2.3-2.3z" />
+    <circle class="eye" cx="18" cy="18" r="2.6" />
+  </symbol>
+</svg>
+
+<p class="lead">Chaque nuit, le switch envoie la liste des paiements de la veille. La banque la compare à ses propres
+  comptes. Un paiement, un carreau : s’il manque d’un côté, le mur a un trou.</p>
+
+@if (error()) {
+  <p class="error" role="alert">Les écarts ne s’affichent pas : la banque ne répond pas.
+    <button type="button" class="btn" (click)="load()">Réessayer</button>
+  </p>
+} @else if (days()?.length === 0) {
+  <p class="none">Aucun fichier reçu pour l’instant. Le prochain arrive cette nuit, un peu après minuit.</p>
+} @else {
+@if (day(); as current) {
+  <div class="grid">
+    <section #detail tabindex="-1" aria-live="polite">
+      <h2>{{ date(current.date) }}</h2>
+      <p class="verdict" [class.bad]="!current.report || current.report.discrepancies.length">{{ verdict(current) }}</p>
+      @if (current.refusal) {
+        <p class="refusal">
+          {{ current.report ? 'Un fichier corrigé est arrivé ensuite, mais il a été refusé' : 'Rien n’a été comparé' }} :
+          {{ current.refusal }}.
+        </p>
+      }
+
+      @if (current.report; as report) {
+        @if (tiles().length) {
+          <div class="mosaic" aria-hidden="true">
+            @for (tile of tiles(); track $index) {
+              <svg [class]="tile"><use href="#khatam" /></svg>
+            }
+          </div>
+        }
+        @if (omitted() > 0) { <p class="soft">Et {{ omitted() }} autres carreaux intacts.</p> }
+
+        <dl class="sums">
+          <div>
+            <dt>{{ counted(report.captureCount, 'paiement envoyé', 'paiements envoyés') }}</dt>
+            <dd>{{ money(report.captureTotal ?? 0) }}</dd>
+          </div>
+          <div>
+            <dt>{{ counted(report.refundCount, 'remboursement envoyé', 'remboursements envoyés') }}</dt>
+            <dd>{{ money(report.refundTotal ?? 0) }}</dd>
+          </div>
+        </dl>
+
+        @if (report.discrepancies.length) {
+          <ul class="gaps">
+            @for (gap of report.discrepancies; track $index) {
+              <li>
+                <h3>{{ explain(gap) }}</h3>
+                <dl>
+                  <div><dt>Le switch</dt><dd [class.nothing]="gap.receivedAmount === null">
+                    {{ side(gap.receivedAmount, gap.receivedStatus, gap) }}</dd></div>
+                  <div><dt>La banque</dt><dd [class.nothing]="gap.expectedAmount === null">
+                    {{ side(gap.expectedAmount, gap.expectedStatus, gap) }}</dd></div>
+                </dl>
+                <p class="soft">Paiement <span class="ref">{{ gap.transactionId }}</span></p>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </section>
+
+    @if (days()!.length > 1) {
+      <nav aria-label="Dernières nuits">
+        <h2>Les dernières nuits</h2>
+        <ul>
+          @for (other of days(); track other.key) {
+            <li>
+              <button type="button" [attr.aria-current]="other === current ? 'true' : null" (click)="pick(other, detail)">
+                <span>{{ date(other.date) }}</span>
+                <em [class.bad]="!other.report || other.report.discrepancies.length">{{ verdict(other) }}</em>
+              </button>
+            </li>
+          }
+        </ul>
+      </nav>
+    }
+  </div>
+}
+}

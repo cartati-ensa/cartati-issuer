@@ -15,6 +15,9 @@
         <button type="button" [attr.aria-current]="tab() === 'faults' ? 'page' : null" (click)="show('faults')">
           Pannes
         </button>
+        <button type="button" [attr.aria-current]="tab() === 'gaps' ? 'page' : null" (click)="show('gaps')">
+          Écarts
+        </button>
       </nav>
     }
     <button type="button" class="logout" (click)="logout()">Se déconnecter</button>
@@ -39,7 +42,7 @@
     <div class="counter">
       <p class="greeting">{{ greeting() }}</p>
       <h1>{{ title() }}</h1>
-      @if (tab() !== 'faults') {
+      @if (tab() === 'clients' || tab() === 'people') {
       <label class="sr" for="search">{{ tab() === 'clients' ? 'Chercher un client' : 'Chercher une personne' }}</label>
       <input id="search" type="search" autocomplete="off" placeholder="Nom ou téléphone" [value]="query()"
         (input)="query.set($any($event.target).value)" />
@@ -64,6 +67,8 @@
     <app-desk [query]="query()" [admin]="isAdmin" (cleared)="query.set('')" (handover)="give($event)" />
   } @else if (tab() === 'faults') {
     <app-faults [active]="fault()" [busy]="faultBusy()" (pick)="setFault($event)" />
+  } @else if (tab() === 'gaps') {
+    <app-gaps />
   } @else {
     <app-people [query]="query()" [meId]="me()?.id ?? ''" (handover)="give($event)" />
   }

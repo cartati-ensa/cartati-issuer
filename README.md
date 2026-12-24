@@ -62,4 +62,19 @@ Hibernate avant l'OTP, elle faisait échouer tout paiement avec OTP) et donne de
 - Les limites nulles sont illimitées; les autorisations approuvées sont comptées par jour/mois calendaires UTC et les refus ne le sont pas. CFL-49 libère une réservation une seule fois sans débiter le compte; la capture et le remboursement sont des opérations distinctes de CFL-50.
 - L'OTP est pris en charge pour le parcours ECOMMERCE. Les règles spécifiques aux cartes virtuelles ne sont pas implémentées. Les types CREDIT/PREPAID échouent fermés à l'autorisation faute de modèle de financement pris en charge; les PREPAID sont aussi refusées à l'émission.
 - Les motifs carte inconnue, carte annulée et compte inactif sont mappés à `CARTE_BLOQUEE`; CVV invalide à `SUSPICION_FRAUDE`. Devise incompatible et modèle de financement non pris en charge restent des erreurs techniques `SERVICE_UNAVAILABLE`, sans réservation.
-- La réconciliation et les règles de limites au-delà de la réservation initiale nécessitent un suivi dédié.
+- Les règles de limites au-delà de la réservation initiale nécessitent un suivi dédié.
+
+## CFL-62 — réconciliation
+
+C compare chaque fichier de compensation reçu du switch à ses propres captures et remboursements, puis garde les
+écarts : absent chez C, absent du fichier, montant différent, statut différent.
+
+La lecture de Kafka est **désactivée par défaut**. Pour l'activer sur la VM, ajouter à `issuer-service` :
+
+```yaml
+RECONCILIATION_KAFKA_ENABLED: "true"
+KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+```
+
+Résultats : onglet « Écarts » de l'espace Agence, ou `GET /api/v1/reconciliation/files` (jeton AGENT ou ADMIN).
+Essai sans Kafka : `POST` sur la même route avec `filename` et `csvContent` ; la Gateway n'expose que le `GET`.
