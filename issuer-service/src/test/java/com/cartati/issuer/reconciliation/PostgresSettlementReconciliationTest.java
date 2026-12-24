@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -366,6 +367,11 @@ class PostgresSettlementReconciliationTest {
         assertThat(corrected.getProcessingStatus()).isEqualTo("RECONCILED");
         assertThat(corrected.isLatestValid()).isTrue();
         assertThat(fileRepository.findById(first.getId()).orElseThrow().isLatestValid()).isFalse();
+
+        // Liste de l'onglet « Écarts » : sans filtre, le fichier le plus récent d'abord
+        assertThat(fileRepository.search(null, null, PageRequest.of(0, 60)).getContent())
+                .extracting(ReconciliationFile::getSequenceNumber)
+                .containsExactly(3, 2, 1);
     }
 
     private ReconciliationFile processEmptyFile(String formatVersion, int sequence) {

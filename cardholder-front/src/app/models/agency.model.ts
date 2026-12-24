@@ -75,3 +75,34 @@ export interface Handover {
   place?: string;
   card?: IssuedCard;
 }
+
+/** CFL-62 : un mouvement que le switch et la banque n'ont pas noté pareil. Montants en centimes. */
+export interface Discrepancy {
+  transactionId: string;
+  refundId: string | null;
+  movementType: 'CAPTURE' | 'REFUND';
+  discrepancyType: 'MISSING_AT_ISSUER' | 'MISSING_IN_FILE' | 'AMOUNT_MISMATCH' | 'STATUS_MISMATCH';
+  expectedAmount: number | null;
+  receivedAmount: number | null;
+  expectedStatus: string | null;
+  receivedStatus: string | null;
+}
+
+/** Résultat de la comparaison pour un fichier de compensation (un par nuit, plus les corrections). */
+export interface SettlementReport {
+  fileId: string | null;
+  filename: string;
+  issuerId: string;
+  settlementDate: string;
+  sequenceNumber: number;
+  validationStatus: 'VALID' | 'FAILED_VALIDATION';
+  validationError: string | null;
+  matchingCount: number | null;
+  discrepancyCount: number | null;
+  captureCount: number | null;
+  captureTotal: number | null;
+  refundCount: number | null;
+  refundTotal: number | null;
+  latestValid: boolean;
+  discrepancies: Discrepancy[];
+}

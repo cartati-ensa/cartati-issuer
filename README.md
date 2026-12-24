@@ -76,5 +76,5 @@ RECONCILIATION_KAFKA_ENABLED: "true"
 KAFKA_BOOTSTRAP_SERVERS: kafka:19092
 ```
 
-Résultats : `GET /api/v1/reconciliation/files` (jeton AGENT ou ADMIN). Essai sans Kafka :
-`POST /api/v1/reconciliation/files` avec `filename` et `csvContent`. La Gateway n'expose pas ces routes.
+Résultats : onglet « Écarts » de l'espace Agence, ou `GET /api/v1/reconciliation/files` (jeton AGENT ou ADMIN).
+Essai sans Kafka : `POST` sur la même route avec `filename` et `csvContent` ; la Gateway n'expose que le `GET`.
