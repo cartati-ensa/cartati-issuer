@@ -18,7 +18,7 @@ export const FAULTS: { mode: FaultMode; name: string; happens: string; expected:
     mode: 'BANQUE_INDISPONIBLE',
     name: 'La banque est injoignable',
     happens: 'La demande de paiement ne part pas.',
-    expected: 'Le paiement reste en attente. En redemandant son état après une minute, il est refusé : banque indisponible.'
+    expected: 'Le paiement reste en attente, puis il est annulé tout seul après une vingtaine de secondes. Rien n’est débité.'
   },
   {
     mode: 'MESSAGE_DUPLIQUE',

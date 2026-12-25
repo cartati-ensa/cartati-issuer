@@ -30,7 +30,7 @@
 
       @if (current.report; as report) {
         @if (tiles().length) {
-          <div class="mosaic" aria-hidden="true">
+          <div class="mosaic" [style.max-width]="'min(100%, ' + tiles().length * 44 + 'px)'" aria-hidden="true">
             @for (tile of tiles(); track $index) {
               <svg [class]="tile"><use href="#khatam" /></svg>
             }
