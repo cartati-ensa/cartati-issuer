@@ -97,6 +97,10 @@ describe('Espace Agence', () => {
     query('.slot').click();
     fixture.detectChanges();
     submit('form.sheet');
+    http.expectNone('/api/issuer/cards'); // rien ne part avant la relecture
+    expect(text()).toContain('cinq mille dirhams');
+    expect(text()).toContain('vingt mille dirhams');
+    query('app-check-sums .solid').click();
     const request = http.expectOne('/api/issuer/cards');
     expect(request.request.body).toEqual({
       accountNumber: 'ATLAS-000000000001', cardType: 'DEBIT', dailyLimitCents: 500000, monthlyLimitCents: 2000000
@@ -149,8 +153,16 @@ describe('Espace Agence', () => {
   it('propose un premier compte à un client qui n’en a pas, avec un dépôt en centimes', fakeAsync(() => {
     start('AGENT');
     openFile(user(), []);
+    type('#deposit', '15 000');
+    submit('form.sheet');
+    expect(text()).toContain('quinze mille dirhams');
+    query('app-check-sums .btn:not(.solid)').click(); // un zéro de trop : on corrige, la saisie est restée
+    fixture.detectChanges();
+    http.expectNone('/api/issuer/accounts');
     type('#deposit', '1 500,50');
     submit('form.sheet');
+    expect(text()).toContain('mille cinq cents dirhams et cinquante centimes');
+    query('app-check-sums .solid').click();
     const request = http.expectOne('/api/issuer/accounts');
     expect(request.request.body.initialBalanceCents).toBe(150050);
     expect(request.request.body.ownerUserId).toBe('c1');

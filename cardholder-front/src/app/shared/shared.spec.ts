@@ -1,3 +1,4 @@
+import { inWords } from './words';
 import { ridge } from './ridge';
 import { moroccanHour, skyAt } from './sky';
 
@@ -17,5 +18,14 @@ describe('Paysage', () => {
   it('suit l’heure du Maroc', () => {
     expect(moroccanHour(new Date('2026-12-22T19:30:00Z'))).toBeGreaterThanOrEqual(19.5);
     expect([7, 12, 18, 23, 2].map((hour) => skyAt(hour).phase)).toEqual(['dawn', 'day', 'dusk', 'night', 'night']);
+  });
+});
+
+describe('Montant en lettres', () => {
+  it('suit les règles des nombres français', () => {
+    expect(inWords(7100)).toBe('soixante et onze dirhams');
+    expect(inWords(28000)).toBe('deux cent quatre-vingts dirhams');
+    expect(inWords(8000000)).toBe('quatre-vingt mille dirhams');
+    expect(inWords(0)).toBe('zéro dirham');
   });
 });
