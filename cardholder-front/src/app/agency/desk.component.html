@@ -145,6 +145,11 @@
   </div>
 }
 
+@if (check(); as c) {
+  <app-check-sums [heading]="c.heading" [detail]="c.detail" [sums]="c.sums" [action]="c.action"
+    (confirmed)="confirm()" (closed)="check.set(null)" />
+}
+
 <ng-template #people let-list>
   <ul class="results">
     @for (person of list; track person.id) {
