@@ -6,6 +6,7 @@ import com.cartati.issuer.account.AccountStatus;
 import com.cartati.issuer.card.Card;
 import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
+import com.cartati.issuer.metrics.PaymentMetrics;
 import com.cartati.issuer.settlement.OperationType;
 import com.cartati.issuer.settlement.PaymentOperationRepository;
 import java.security.MessageDigest;
@@ -35,6 +36,7 @@ public class AuthorizationService {
     private final PaymentOperationRepository operationRepository;
     private final TransactionIdLock transactionIdLock;
     private final TransactionTemplate transactionTemplate;
+    private final PaymentMetrics metrics;
 
     public AuthorizationService(
             AuthorizationProcessor processor,
@@ -48,7 +50,8 @@ public class AuthorizationService {
             Clock clock,
             PaymentOperationRepository operationRepository,
             TransactionIdLock transactionIdLock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PaymentMetrics metrics) {
         this.processor = processor;
         this.recordRepository = recordRepository;
         this.fingerprinter = fingerprinter;
@@ -62,6 +65,7 @@ public class AuthorizationService {
         this.transactionIdLock = transactionIdLock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.metrics = metrics;
     }
 
     public AuthorizationResponse authorize(AuthorizationRequest request) {
@@ -70,33 +74,46 @@ public class AuthorizationService {
         }
 
         String fingerprint = fingerprinter.fingerprint(request);
+        long startNanos = System.nanoTime();
         try {
-            return transactionTemplate.execute(status -> {
-                transactionIdLock.lock(request.transactionId());
-                if (operationRepository.findByOperationTypeAndIdempotencyKey(
-                                OperationType.REVERSAL, request.transactionId())
-                        .isPresent()) {
-                    return processor.refuseAfterReversal(request, fingerprint);
+            AuthorizationResponse response;
+            try {
+                response = transactionTemplate.execute(status -> {
+                    transactionIdLock.lock(request.transactionId());
+                    if (operationRepository.findByOperationTypeAndIdempotencyKey(
+                                    OperationType.REVERSAL, request.transactionId())
+                            .isPresent()) {
+                        return processor.refuseAfterReversal(request, fingerprint);
+                    }
+                    return processor.process(request, fingerprint);
+                });
+            } catch (DataIntegrityViolationException exception) {
+                Optional<AuthorizationRecord> existing = transactionTemplate.execute(
+                        status -> recordRepository.findByTransactionId(request.transactionId()));
+                if (existing.isEmpty()) {
+                    throw exception;
                 }
-                return processor.process(request, fingerprint);
-            });
-        } catch (DataIntegrityViolationException exception) {
-            Optional<AuthorizationRecord> existing = transactionTemplate.execute(
-                    status -> recordRepository.findByTransactionId(request.transactionId()));
-            if (existing.isEmpty()) {
-                throw exception;
+                AuthorizationRecord original = existing.orElseThrow();
+                if (original.getRequestFingerprint() == null
+                        || !MessageDigest.isEqual(
+                        original.getRequestFingerprint().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                        fingerprint.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+                    throw new IdempotencyConflictException(request.transactionId());
+                }
+                // Idempotent replay: the original processing already counted once.
+                // Replays contribute to the duration histogram but do not add a new outcome count.
+                // Rejeu idempotent de la demande initiale : ni nouvel OTP, ni reset des essais/du délai,
+                // ni seconde réservation ; on renvoie l'état courant (y compris EN_ATTENTE).
+                AuthorizationResponse replay = original.toResponse();
+                metrics.recordAuthorization(startNanos, replay.status());
+                return replay;
             }
-
-            AuthorizationRecord original = existing.orElseThrow();
-            if (original.getRequestFingerprint() == null
-                    || !MessageDigest.isEqual(
-                    original.getRequestFingerprint().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-                    fingerprint.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
-                throw new IdempotencyConflictException(request.transactionId());
-            }
-            // Rejeu idempotent de la demande initiale : ni nouvel OTP, ni reset des essais/du délai,
-            // ni seconde réservation ; on renvoie l'état courant (y compris EN_ATTENTE).
-            return original.toResponse();
+            // Transaction committed: record the outcome after commit.
+            metrics.recordAuthorization(startNanos, response.status());
+            return response;
+        } catch (RuntimeException ex) {
+            metrics.recordAuthorizationError(startNanos, ex);
+            throw ex;
         }
     }
 
