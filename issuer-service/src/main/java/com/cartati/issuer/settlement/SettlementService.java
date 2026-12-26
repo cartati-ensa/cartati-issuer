@@ -8,6 +8,7 @@ import com.cartati.issuer.authorization.AuthorizationRecordRepository;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
 import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
+import com.cartati.issuer.metrics.PaymentMetrics;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
@@ -54,6 +55,7 @@ public class SettlementService {
     private final OperationFingerprinter fingerprinter;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final PaymentMetrics metrics;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -64,7 +66,8 @@ public class SettlementService {
             AccountRepository accountRepository,
             OperationFingerprinter fingerprinter,
             Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PaymentMetrics metrics) {
         this.recordRepository = recordRepository;
         this.operationRepository = operationRepository;
         this.accountRepository = accountRepository;
@@ -72,33 +75,58 @@ public class SettlementService {
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.metrics = metrics;
     }
 
     public OperationResponse capture(CaptureRequest request) {
         String fingerprint = fingerprinter.capture(request);
-        Optional<PaymentOperation> preLock = findOperation(OperationType.CAPTURE, request.transactionId());
-        if (preLock.isPresent()) {
-            return replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-        }
+        long startNanos = System.nanoTime();
         try {
-            return transactionTemplate.execute(status -> doCapture(request, fingerprint));
-        } catch (DataIntegrityViolationException exception) {
-            return resolveAfterIntegrityViolation(
-                    OperationType.CAPTURE, request.transactionId(), fingerprint, request.transactionId(), exception);
+            Optional<PaymentOperation> preLock = findOperation(OperationType.CAPTURE, request.transactionId());
+            if (preLock.isPresent()) {
+                OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
+                metrics.recordCapture(startNanos);
+                return response;
+            }
+            OperationResponse response;
+            try {
+                response = transactionTemplate.execute(status -> doCapture(request, fingerprint));
+            } catch (DataIntegrityViolationException exception) {
+                response = resolveAfterIntegrityViolation(
+                        OperationType.CAPTURE, request.transactionId(), fingerprint, request.transactionId(), exception);
+            }
+            // Transaction committed (or integrity-violation replay resolved): record after commit.
+            metrics.recordCapture(startNanos);
+            return response;
+        } catch (RuntimeException ex) {
+            metrics.recordCaptureError(startNanos, ex);
+            throw ex;
         }
     }
 
     public OperationResponse refund(RefundRequest request) {
         String fingerprint = fingerprinter.refund(request);
-        Optional<PaymentOperation> preLock = findOperation(OperationType.REFUND, request.operationId());
-        if (preLock.isPresent()) {
-            return replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-        }
+        long startNanos = System.nanoTime();
         try {
-            return transactionTemplate.execute(status -> doRefund(request, fingerprint));
-        } catch (DataIntegrityViolationException exception) {
-            return resolveAfterIntegrityViolation(
-                    OperationType.REFUND, request.operationId(), fingerprint, request.transactionId(), exception);
+            Optional<PaymentOperation> preLock = findOperation(OperationType.REFUND, request.operationId());
+            if (preLock.isPresent()) {
+                OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
+                metrics.recordRefund(startNanos);
+                return response;
+            }
+            OperationResponse response;
+            try {
+                response = transactionTemplate.execute(status -> doRefund(request, fingerprint));
+            } catch (DataIntegrityViolationException exception) {
+                response = resolveAfterIntegrityViolation(
+                        OperationType.REFUND, request.operationId(), fingerprint, request.transactionId(), exception);
+            }
+            // Transaction committed (or integrity-violation replay resolved): record after commit.
+            metrics.recordRefund(startNanos);
+            return response;
+        } catch (RuntimeException ex) {
+            metrics.recordRefundError(startNanos, ex);
+            throw ex;
         }
     }
 
