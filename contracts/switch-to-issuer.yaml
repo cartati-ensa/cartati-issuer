@@ -34,6 +34,9 @@ info:
     |------|-----------|-------------|
     | B → C (every route) | **5 s** | B sends `POST /api/v1/reversals` (`reason: TIMEOUT`) and answers A `ANNULEE` + `BANQUE_INDISPONIBLE`. |
 
+    CFL-74: the 5 s limit applies to an authorization; the other routes allow 6 s. A reversal the issuer did not
+    receive is sent again (3 quick tries, then every minute) until it answers: it releases the money only once.
+
     A timeout never causes a second debit: B never retries an authorization with a new transactionId.
 
     ## Idempotency

@@ -1,6 +1,10 @@
 
 
 spring:
+  jackson:
+    deserialization:
+      # Piège « montant décimal » : 150.5 centimes est refusé (400) au lieu d'être tronqué à 150
+      accept-float-as-int: false
   # Les tests H2 construisent le schéma via Hibernate (create-drop) ; les migrations Flyway (SQL PostgreSQL)
   # sont vérifiées par les tests Testcontainers dédiés (Postgres*MigrationTest).
   flyway:

@@ -424,6 +424,35 @@ class PrepaidSettlementTest {
                 .isEqualTo(CardStatus.CANCELLED);
     }
 
+    // CFL-74 : remboursement après la clôture, l'argent va sur le compte lié
+    @Test
+    void refundAfterClosureGoesToTheLinkedAccountOnce() {
+
+        UUID id = capture100();
+
+        closureService.close(issued.cardToken(), ownerId);
+
+        assertBalances("0.00", "0.00", "900.00");
+
+        RefundRequest request = new RefundRequest(
+                UUID.randomUUID(), id, 10_000L, null
+        );
+
+        var refund = settlement.refund(request);
+
+        assertThat(refund.transactionStatus())
+                .isEqualTo("REMBOURSEE");
+
+        assertBalances("0.00", "0.00", "1000.00");
+
+        assertThat(settlement.refund(request)).isEqualTo(refund);
+
+        assertBalances("0.00", "0.00", "1000.00");
+
+        assertThat(reloadCard().getStatus())
+                .isEqualTo(CardStatus.CANCELLED);
+    }
+
     // Refus si une autorisation est encore en cours
     @Test
     void cannotClosePrepaidWithPendingReservation() {

@@ -103,6 +103,16 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.ownerUserId").value(owner.toString()));
     }
 
+    /** CFL-74, piège « montant décimal » : 1500.5 centimes est refusé, jamais tronqué à 1500. */
+    @Test
+    void ouverture_montantDecimal_retourne400() throws Exception {
+        mockMvc.perform(post(URL).header(HttpHeaders.AUTHORIZATION, ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"accountHolderName":"Yasmine Tazi","initialBalanceCents":1500.5}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void lecture_compteInconnu_retourne404() throws Exception {
         mockMvc.perform(get(URL + "/INCONNU").header(HttpHeaders.AUTHORIZATION, ADMIN))

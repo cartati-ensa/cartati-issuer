@@ -526,6 +526,8 @@ public class Card {
      * Une carte bloquée peut recevoir un remboursement.
      * CFL-73 : le plafond ne limite que les recharges. Le client peut avoir rechargé
      * depuis l'achat, le commerçant doit quand même pouvoir lui rendre son argent.
+     *
+     * @return false si la carte est clôturée : l'argent va alors sur le compte lié
      */
     public boolean tryRefundPrepaid(BigDecimal amount) {
 

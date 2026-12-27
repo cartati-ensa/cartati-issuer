@@ -12,8 +12,8 @@
         @if (prepaid().balanceCents > 0) {
           <p class="sum"><strong>{{ money(prepaid().balanceCents) }}</strong><span>reviennent sur votre compte</span></p>
         }
-        <p>C’est définitif : la carte ne paiera plus. Si un remboursement doit encore arriver sur cette carte,
-          attendez-le : après la clôture, il serait refusé.</p>
+        <p>C’est définitif : la carte ne paiera plus. Un remboursement reçu plus tard ira directement sur votre
+          compte.</p>
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         <div class="choices">
           <button type="button" class="btn" autofocus [disabled]="sending()" (click)="closed.emit()">Garder la carte</button>

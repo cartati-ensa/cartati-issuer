@@ -227,19 +227,14 @@ public class SettlementService {
         // CFL-52 : remboursement selon le modèle de financement
         Card card = record.getCard();
 
-        if (card.isPrepaid()) {
-
-            if (!card.tryRefundPrepaid(amount)) {
-                throw new InvalidTransactionStateException(
-                        transactionId,
-                        "Remboursement impossible : carte clôturée");
-            }
+        if (card.isPrepaid() && card.tryRefundPrepaid(amount)) {
 
             entityManager.flush();
 
         } else {
 
             // CFL-50 : cartes classiques et virtuelles
+            // CFL-74 : et carte prépayée clôturée, dont le solde est déjà revenu sur ce compte
             account.setBalance(
                     account.getBalance().add(amount));
 
