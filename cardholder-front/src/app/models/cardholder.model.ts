@@ -14,6 +14,17 @@ export interface CardholderCard {
   cardType: 'DEBIT' | 'CREDIT' | 'PREPAID';
   dailyLimitCents: number | null;
   monthlyLimitCents: number | null;
+  /** Seulement pour une carte prépayée. */
+  prepaid?: Prepaid | null;
+}
+
+/** CFL-73 : le solde propre d'une carte prépayée. Le plafond limite les recharges, pas les remboursements. */
+export interface Prepaid {
+  balanceCents: number;
+  reservedBalanceCents: number;
+  level: 'ANONYMOUS' | 'VERIFIED';
+  maxBalanceCents: number;
+  accountAvailableCents: number;
 }
 
 export interface CardholderOperation {

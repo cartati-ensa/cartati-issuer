@@ -230,9 +230,9 @@ class PrepaidSettlementTest {
         assertBalances("300.00", "0.00", "700.00");
     }
 
-    // 5. Dépassement du plafond après une recharge
+    // 5. CFL-73 : remboursement au-delà du plafond, après une recharge
     @Test
-    void refundAbovePrepaidCeilingAfterTopUpLeavesBothBalancesUnchanged() {
+    void refundAbovePrepaidCeilingIsAcceptedButTopUpsStayLimited() {
 
         UUID id = capture100();
 
@@ -240,14 +240,22 @@ class PrepaidSettlementTest {
 
         assertBalances("300.00", "0.00", "600.00");
 
-        RefundRequest request = new RefundRequest(
-                UUID.randomUUID(), id, 1L, null
+        var refund = settlement.refund(
+                new RefundRequest(
+                        UUID.randomUUID(), id, 10_000L, null
+                )
         );
 
-        assertThatThrownBy(() -> settlement.refund(request))
-                .isInstanceOf(InvalidTransactionStateException.class);
+        assertThat(refund.transactionStatus())
+                .isEqualTo("REMBOURSEE");
 
-        assertBalances("300.00", "0.00", "600.00");
+        assertBalances("400.00", "0.00", "600.00");
+
+        // Le plafond protège toujours les recharges.
+        assertThatThrownBy(() -> topUp(1L))
+                .isInstanceOf(ResponseStatusException.class);
+
+        assertBalances("400.00", "0.00", "600.00");
     }
 
     // 6. Remboursement d'une carte bloquée

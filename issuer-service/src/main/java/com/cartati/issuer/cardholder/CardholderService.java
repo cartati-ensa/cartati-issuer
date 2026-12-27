@@ -4,8 +4,8 @@ import com.cartati.issuer.account.Account;
 import com.cartati.issuer.account.AccountRepository;
 import com.cartati.issuer.authorization.AuthorizationRecord;
 import com.cartati.issuer.authorization.AuthorizationRecordRepository;
-import com.cartati.issuer.card.Card;
 import com.cartati.issuer.card.CardRepository;
+import com.cartati.issuer.card.PrepaidProperties;
 import com.cartati.issuer.exception.AccountNotFoundException;
 import java.math.BigDecimal;
 import java.util.List;
@@ -25,14 +25,17 @@ public class CardholderService {
     private final AccountRepository accountRepository;
     private final CardRepository cardRepository;
     private final AuthorizationRecordRepository authorizationRecordRepository;
+    private final PrepaidProperties prepaidProperties;
 
     public CardholderService(
             AccountRepository accountRepository,
             CardRepository cardRepository,
-            AuthorizationRecordRepository authorizationRecordRepository) {
+            AuthorizationRecordRepository authorizationRecordRepository,
+            PrepaidProperties prepaidProperties) {
         this.accountRepository = accountRepository;
         this.cardRepository = cardRepository;
         this.authorizationRecordRepository = authorizationRecordRepository;
+        this.prepaidProperties = prepaidProperties;
     }
 
     @Transactional(readOnly = true)
@@ -49,7 +52,7 @@ public class CardholderService {
     @Transactional(readOnly = true)
     public List<CardholderCardResponse> cards(UUID ownerUserId) {
         return cardRepository.findAllByOwnerUserId(ownerUserId).stream()
-                .map(this::toCardResponse)
+                .map(card -> CardholderCardResponse.from(card, prepaidProperties))
                 .toList();
     }
 
@@ -88,18 +91,6 @@ public class CardholderService {
                 account.getStatus());
     }
 
-    private CardholderCardResponse toCardResponse(Card card) {
-        return new CardholderCardResponse(
-                card.getCardToken(),
-                card.getMaskedPan(),
-                card.getExpiryMonth(),
-                card.getExpiryYear(),
-                card.getStatus(),
-                card.getCardType(),
-                toNullableCents(card.getDailyLimit()),
-                toNullableCents(card.getMonthlyLimit()));
-    }
-
     private CardholderOperationResponse toOperationResponse(AuthorizationRecord record) {
         return new CardholderOperationResponse(
                 record.getTransactionId(),
@@ -113,10 +104,6 @@ public class CardholderService {
                 record.getRespondedAt(),
                 record.capturedAmountCents(),
                 record.refundedAmountCents());
-    }
-
-    private static Long toNullableCents(BigDecimal amount) {
-        return amount == null ? null : toCents(amount);
     }
 
     private static long toCents(BigDecimal amount) {

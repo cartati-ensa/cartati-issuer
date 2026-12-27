@@ -8,6 +8,8 @@ import { BankCardComponent } from '../cards/bank-card.component';
 import { PaymentCodesComponent } from '../codes/payment-codes.component';
 import { CardholderAccount, CardholderCard, CardholderOperation } from '../models/cardholder.model';
 import { CardholderService } from '../services/cardholder.service';
+import { PrepaidDialogComponent } from '../prepaid/prepaid-dialog.component';
+import { ReserveComponent } from '../prepaid/reserve.component';
 import { LandscapeComponent, Summit } from '../shared/landscape.component';
 import { money, shortPan } from '../shared/money';
 import { moroccanHour, skyAt } from '../shared/sky';
@@ -38,7 +40,7 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Casablanca
   selector: 'app-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LandscapeComponent, BankCardComponent, PaymentCodesComponent],
+  imports: [LandscapeComponent, BankCardComponent, PaymentCodesComponent, PrepaidDialogComponent, ReserveComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
@@ -59,6 +61,7 @@ export class DashboardComponent implements OnInit {
   readonly cardError = signal('');
   readonly toBlock = signal<CardholderCard | null>(null);
   readonly blocking = signal(false);
+  readonly prepaidAction = signal<{ card: CardholderCard; mode: 'top-up' | 'close' } | null>(null);
   readonly selected = signal<number | null>(null);
 
   protected readonly sky = skyAt(moroccanHour(new Date()));
@@ -71,6 +74,13 @@ export class DashboardComponent implements OnInit {
   protected readonly reserved = computed(() =>
     this.openAccounts().reduce((sum, account) => sum + account.reservedBalanceCents, 0)
   );
+
+  /** L'argent versé sur les cartes prépayées a quitté le compte : on le montre à côté, sinon il semble perdu. */
+  protected readonly onCards = computed(() => this.cards().reduce((sum, { prepaid }) =>
+    sum + (prepaid ? prepaid.balanceCents - prepaid.reservedBalanceCents : 0), 0
+  ));
+
+  protected readonly prepaidCount = computed(() => this.cards().filter(({ prepaid }) => (prepaid?.balanceCents ?? 0) > 0).length);
 
   /** Les cartes utilisables d'abord. */
   protected readonly sortedCards = computed(() =>
@@ -152,6 +162,18 @@ export class DashboardComponent implements OnInit {
         this.loadingMore.set(false);
       }
     });
+  }
+
+  askPrepaid(card: CardholderCard, mode: 'top-up' | 'close'): void {
+    this.cardError.set('');
+    this.cardMessage.set('');
+    this.prepaidAction.set({ card, mode });
+  }
+
+  prepaidDone(message: string): void {
+    this.prepaidAction.set(null);
+    this.cardMessage.set(message);
+    this.loadAll();
   }
 
   askBlock(card: CardholderCard): void {

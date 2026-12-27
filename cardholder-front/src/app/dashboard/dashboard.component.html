@@ -16,6 +16,9 @@
       @if (reserved() > 0) {
         <p class="reserved">{{ money(reserved()) }} déjà mis de côté pour des paiements en cours</p>
       }
+      @if (onCards() > 0) {
+        <p class="reserved">et {{ money(onCards()) }} sur {{ prepaidCount() > 1 ? 'vos cartes prépayées' : 'votre carte prépayée' }}</p>
+      }
     }
   </div>
 </header>
@@ -43,6 +46,22 @@
         @for (card of sortedCards(); track card.cardToken) {
           <li>
             <app-bank-card [card]="card" />
+            @if (card.prepaid && card.status !== 'CANCELLED') {
+              <app-reserve [prepaid]="card.prepaid" />
+              @if (card.prepaid.reservedBalanceCents > 0) {
+                <p class="limits">{{ money(card.prepaid.reservedBalanceCents) }} mis de côté pour un paiement en cours</p>
+              }
+              @if (card.status === 'ACTIVE') {
+                <p class="limits">
+                  Rechargeable jusqu’à {{ money(card.prepaid.maxBalanceCents) }}.
+                  @if (card.prepaid.level === 'ANONYMOUS') { Pour plus, présentez une pièce d’identité à l’agence. }
+                </p>
+                <button type="button" class="btn solid refill" (click)="askPrepaid(card, 'top-up')">Recharger</button>
+              }
+              <button type="button" class="link close-card" (click)="askPrepaid(card, 'close')">
+                {{ card.prepaid.balanceCents > 0 ? 'Clôturer et récupérer le solde' : 'Clôturer cette carte' }}
+              </button>
+            }
             @if (card.status === 'ACTIVE') {
               <p class="limits">
                 Plafonds : {{ limit(card.dailyLimitCents) }} par jour, {{ limit(card.monthlyLimitCents) }} par mois
@@ -110,6 +129,10 @@
 </main>
 
 <footer>Banque fictive, projet CARTATI de l’ENSA Marrakech.</footer>
+
+@if (prepaidAction(); as action) {
+  <app-prepaid-dialog [card]="action.card" [mode]="action.mode" (done)="prepaidDone($event)" (closed)="prepaidAction.set(null)" />
+}
 
 <dialog #dialog aria-labelledby="block-title">
   @if (toBlock(); as card) {

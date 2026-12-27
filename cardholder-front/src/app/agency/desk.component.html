@@ -53,6 +53,23 @@
           @for (card of item.cards; track card.cardToken) {
             <li>
               <app-bank-card [card]="card" />
+              @if (card.prepaid && card.status !== 'CANCELLED') {
+                <app-reserve [prepaid]="card.prepaid" />
+                <p class="ceiling">{{ card.prepaid.level === 'VERIFIED' ? 'Identité vérifiée' : 'Porteur anonyme' }},
+                  plafond de {{ money(card.prepaid.maxBalanceCents) }}</p>
+                @if (card.prepaid.level === 'ANONYMOUS' && card.status === 'ACTIVE') {
+                  @if (cardToVerify() === card.cardToken) {
+                    <p class="ask">Avez-vous la pièce d’identité de {{ name(person) }} sous les yeux ?</p>
+                    <div class="choices">
+                      <button type="button" class="btn solid" [disabled]="saving()" (click)="verify(card)">Oui, c’est bien son nom</button>
+                      <button type="button" class="btn" (click)="cardToVerify.set('')">Pas encore</button>
+                    </div>
+                  } @else {
+                    <button type="button" class="link verify" (click)="cardToVerify.set(card.cardToken)"
+                      [attr.aria-label]="'Vérifier l’identité pour la carte ' + shortPan(card.maskedPan)">Vérifier l’identité</button>
+                  }
+                }
+              }
               @if (card.status === 'ACTIVE') {
                 @if (cardToBlock() === card.cardToken) {
                   <p class="ask">Perdue ou volée ? Le blocage est immédiat et définitif.</p>
@@ -81,7 +98,7 @@
             <div class="triple">
               <div class="field">
                 <label for="type">Type</label>
-                <select id="type" #type><option value="DEBIT">Débit</option><option value="CREDIT">Crédit</option></select>
+                <select id="type" #type><option value="DEBIT">Débit</option><option value="CREDIT">Crédit</option><option value="PREPAID">Prépayée</option></select>
               </div>
               <div class="field">
                 <label for="daily">Plafond par jour, en dirhams</label>

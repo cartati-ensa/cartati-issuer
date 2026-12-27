@@ -49,6 +49,9 @@ export class BankCardComponent {
   );
 
   protected readonly state = computed(() =>
-    ({ ACTIVE: '', BLOCKED: 'Bloquée', EXPIRED: 'Expirée', CANCELLED: 'Annulée' })[this.card().status]
+    ({
+      ACTIVE: '', BLOCKED: 'Bloquée', EXPIRED: 'Expirée',
+      CANCELLED: this.card().cardType === 'PREPAID' ? 'Clôturée' : 'Annulée'
+    })[this.card().status]
   );
 }

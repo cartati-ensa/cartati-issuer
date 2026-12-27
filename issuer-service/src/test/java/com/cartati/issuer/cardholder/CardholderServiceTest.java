@@ -13,6 +13,8 @@ import com.cartati.issuer.card.Card;
 import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
 import com.cartati.issuer.card.CardType;
+import com.cartati.issuer.card.PrepaidLevel;
+import com.cartati.issuer.card.PrepaidProperties;
 import com.cartati.issuer.exception.AccountNotFoundException;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,7 +43,8 @@ class CardholderServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new CardholderService(accountRepository, cardRepository, authorizationRecordRepository);
+        service = new CardholderService(accountRepository, cardRepository, authorizationRecordRepository,
+                new PrepaidProperties(200_000, 2_000_000));
     }
 
     @Test
@@ -91,6 +94,26 @@ class CardholderServiceTest {
         assertThat(response.getFirst().maskedPan()).isEqualTo("400000******7890");
         assertThat(response.getFirst().dailyLimitCents()).isEqualTo(50000);
         assertThat(response.getFirst().monthlyLimitCents()).isEqualTo(300000);
+        assertThat(response.getFirst().prepaid()).isNull();
+    }
+
+    /** CFL-73 : le porteur voit le solde de sa carte, son plafond et ce que son compte peut y verser. */
+    @Test
+    void prepaidCardShowsItsOwnBalanceAndCeiling() {
+        UUID ownerId = UUID.randomUUID();
+        Account account = new Account(
+                "ACC-1", "Owner", new BigDecimal("1000.00"), new BigDecimal("100.00"), "MAD", AccountStatus.ACTIVE);
+        Card card = new Card(
+                "prepaid-token", "400000******7890", 12, 2030, CardStatus.ACTIVE, CardType.PREPAID, account);
+        card.tryTopUp(new BigDecimal("300.00"), new BigDecimal("2000.00"));
+        card.tryReservePrepaid(new BigDecimal("50.00"));
+        when(cardRepository.findAllByOwnerUserId(ownerId)).thenReturn(List.of(card));
+
+        assertThat(service.cards(ownerId).getFirst().prepaid()).isEqualTo(new CardholderCardResponse.Prepaid(
+                30_000, 5_000, PrepaidLevel.ANONYMOUS, 200_000, 90_000));
+
+        card.upgradePrepaidLevel();
+        assertThat(service.cards(ownerId).getFirst().prepaid().maxBalanceCents()).isEqualTo(2_000_000);
     }
 
     @Test

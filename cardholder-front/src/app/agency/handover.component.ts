@@ -18,6 +18,7 @@ import { phone } from '../shared/money';
         <h2>À remettre à {{ handover().name }}</h2>
         <p>Notez-le maintenant : la banque ne pourra plus l’afficher.
           @if (handover().place) { À utiliser sur {{ handover().place }}. }
+          @if (handover().card?.cardType === 'PREPAID') { La carte est vide : le client la recharge depuis son application. }
         </p>
         <dl>
           @if (handover().card; as card) {

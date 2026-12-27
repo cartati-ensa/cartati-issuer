@@ -1,0 +1,65 @@
+<dialog #dialog aria-labelledby="prepaid-title" (cancel)="escape($event)">
+  <app-reserve [prepaid]="prepaid()" [next]="next()" />
+  <div class="body">
+    @if (mode() === 'close') {
+      <h2 id="prepaid-title">Clôturer cette carte ?</h2>
+      @if (prepaid().reservedBalanceCents > 0) {
+        <p>Un paiement de cette carte est encore en cours. Vous pourrez la clôturer quand il sera terminé.</p>
+        <div class="choices">
+          <button type="button" class="btn" autofocus (click)="closed.emit()">Fermer</button>
+        </div>
+      } @else {
+        @if (prepaid().balanceCents > 0) {
+          <p class="sum"><strong>{{ money(prepaid().balanceCents) }}</strong><span>reviennent sur votre compte</span></p>
+        }
+        <p>C’est définitif : la carte ne paiera plus. Si un remboursement doit encore arriver sur cette carte,
+          attendez-le : après la clôture, il serait refusé.</p>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        <div class="choices">
+          <button type="button" class="btn" autofocus [disabled]="sending()" (click)="closed.emit()">Garder la carte</button>
+          <button type="button" class="btn danger" [disabled]="sending()" (click)="closeCard()">
+            {{ sending() ? 'Clôture…' : 'Clôturer la carte' }}
+          </button>
+        </div>
+      }
+    } @else if (reviewing()) {
+      <h2 id="prepaid-title">Le montant est-il juste ?</h2>
+      <p class="sum"><strong>{{ money(cents()) }}</strong><span>{{ inWords(cents()) }}</span></p>
+      <p>De votre compte vers la carte {{ shortPan(card().maskedPan) }}.</p>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <div class="choices">
+        <button type="button" class="btn" [disabled]="sending()" (click)="reviewing.set(false); error.set('')">Corriger</button>
+        <button type="button" class="btn solid" [disabled]="sending()" (click)="topUp()">
+          {{ sending() ? 'Recharge…' : 'Recharger la carte' }}
+        </button>
+      </div>
+    } @else if (most() === 0) {
+      <h2 id="prepaid-title">Recharge impossible pour l’instant</h2>
+      <p>{{ room() === 0 ? 'Cette carte a atteint son plafond.' : 'Votre compte n’a plus d’argent disponible.' }}</p>
+      <div class="choices">
+        <button type="button" class="btn" autofocus (click)="closed.emit()">Fermer</button>
+      </div>
+    } @else {
+      <form (submit)="review($event)" novalidate>
+        <h2 id="prepaid-title">Recharger la carte {{ shortPan(card().maskedPan) }}</h2>
+        <label for="top-up">Montant, en dirhams</label>
+        <input id="top-up" inputmode="decimal" autocomplete="off" autofocus placeholder="0" [value]="text()"
+          (input)="text.set($any($event.target).value); error.set('')" aria-describedby="top-up-help"
+          [attr.aria-invalid]="!!error()" />
+        <div class="quick">
+          @for (choice of choices(); track choice) {
+            <button type="button" (click)="choose(choice)">{{ choice / 100 }}</button>
+          }
+          <button type="button" (click)="choose(most())">Le maximum</button>
+        </div>
+        <p id="top-up-help">{{ money(prepaid().accountAvailableCents) }} disponibles sur votre compte. La carte peut encore
+          recevoir {{ money(room()) }}.</p>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        <div class="choices">
+          <button type="button" class="btn" (click)="closed.emit()">Annuler</button>
+          <button type="submit" class="btn solid">Continuer</button>
+        </div>
+      </form>
+    }
+  </div>
+</dialog>

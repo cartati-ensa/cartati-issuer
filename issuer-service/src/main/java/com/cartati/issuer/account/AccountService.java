@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import com.cartati.issuer.card.CardStatus;
+import com.cartati.issuer.card.PrepaidProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -30,10 +31,13 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final CardRepository cardRepository;
+    private final PrepaidProperties prepaidProperties;
 
-    public AccountService(AccountRepository accountRepository, CardRepository cardRepository) {
+    public AccountService(
+            AccountRepository accountRepository, CardRepository cardRepository, PrepaidProperties prepaidProperties) {
         this.accountRepository = accountRepository;
         this.cardRepository = cardRepository;
+        this.prepaidProperties = prepaidProperties;
     }
 
     @Transactional
@@ -68,7 +72,7 @@ public class AccountService {
                         AccountResponse.from(account),
                         cardRepository.findAllByAccount_Id(account.getId()).stream()
                                 .sorted(Comparator.comparing(Card::getId))
-                                .map(AccountService::toCardResponse)
+                                .map(card -> CardholderCardResponse.from(card, prepaidProperties))
                                 .toList()))
                 .toList();
     }
@@ -122,16 +126,6 @@ public class AccountService {
     /** 12 chiffres aléatoires : un numéro ne révèle ni l'ordre ni le nombre des comptes. */
     private static String generateAccountNumber() {
         return "ATLAS-%012d".formatted(RANDOM.nextLong(1_000_000_000_000L));
-    }
-
-    private static CardholderCardResponse toCardResponse(Card card) {
-        return new CardholderCardResponse(card.getCardToken(), card.getMaskedPan(), card.getExpiryMonth(),
-                card.getExpiryYear(), card.getStatus(), card.getCardType(),
-                toCents(card.getDailyLimit()), toCents(card.getMonthlyLimit()));
-    }
-
-    private static Long toCents(BigDecimal amount) {
-        return amount == null ? null : amount.movePointRight(2).longValueExact();
     }
 
     private Account load(String accountNumber) {

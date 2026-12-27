@@ -524,10 +524,10 @@ public class Card {
     /**
      * CFL-52 : remboursement d'un paiement prépayé.
      * Une carte bloquée peut recevoir un remboursement.
+     * CFL-73 : le plafond ne limite que les recharges. Le client peut avoir rechargé
+     * depuis l'achat, le commerçant doit quand même pouvoir lui rendre son argent.
      */
-    public boolean tryRefundPrepaid(
-            BigDecimal amount,
-            BigDecimal maxBalance) {
+    public boolean tryRefundPrepaid(BigDecimal amount) {
 
         validatePrepaidAmount(amount);
 
@@ -535,18 +535,7 @@ public class Card {
             return false;
         }
 
-        if (maxBalance == null || maxBalance.signum() <= 0) {
-            throw new IllegalArgumentException(
-                    "Plafond de solde invalide");
-        }
-
-        BigDecimal newBalance = prepaidBalance.add(amount);
-
-        if (newBalance.compareTo(maxBalance) > 0) {
-            return false;
-        }
-
-        prepaidBalance = newBalance;
+        prepaidBalance = prepaidBalance.add(amount);
 
         return true;
     }
