@@ -98,8 +98,12 @@ public class AuthorizationProcessor {
                 request.pan(), card.getExpiryMonth(), card.getExpiryYear(), request.cvv())) {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.CVV_INVALID, card);
         }
-        if (card.getCardType() != CardType.DEBIT) {
-            throw unmapped(request.transactionId(), AuthorizationRefusalReason.CARD_FUNDING_MODEL_UNAVAILABLE);
+        // CFL-52 : prise en charge des cartes DEBIT et PREPAID
+        if (card.getCardType() != CardType.DEBIT
+                && card.getCardType() != CardType.PREPAID) {
+
+            throw unmapped(request.transactionId(),
+                    AuthorizationRefusalReason.CARD_FUNDING_MODEL_UNAVAILABLE);
         }
         Optional<Account> accountResult = accountRepository.findByIdForUpdate(card.getAccount().getId());
         if (accountResult.isEmpty() || accountResult.get().getStatus() != AccountStatus.ACTIVE) {
@@ -113,14 +117,41 @@ public class AuthorizationProcessor {
             return refuse(record, request.transactionId(), AuthorizationRefusalReason.LIMIT_EXCEEDED, card);
         }
 
-        BigDecimal availableBalance = account.getBalance().subtract(account.getReservedBalance());
-        if (availableBalance.compareTo(amount) < 0) {
-            return refuse(record, request.transactionId(), AuthorizationRefusalReason.INSUFFICIENT_FUNDS, card);
-        }
+        // CFL-52 : réservation selon le modèle de financement
+        if (card.isPrepaid()) {
 
-        // Réservation unique des fonds, commune aux deux branches (jamais de double réservation).
-        account.setReservedBalance(account.getReservedBalance().add(amount));
-        accountRepository.save(account);
+            // Carte prépayée : utilisation exclusive du solde propre
+            boolean reserved = card.tryReservePrepaid(amount);
+
+            if (!reserved) {
+                return refuse(
+                        record,
+                        request.transactionId(),
+                        AuthorizationRefusalReason.INSUFFICIENT_FUNDS,
+                        card);
+            }
+
+            cardRepository.save(card);
+
+        } else {
+
+            // CFL-47 : fonctionnement existant des cartes DEBIT
+            BigDecimal availableBalance = account.getBalance()
+                    .subtract(account.getReservedBalance());
+
+            if (availableBalance.compareTo(amount) < 0) {
+                return refuse(
+                        record,
+                        request.transactionId(),
+                        AuthorizationRefusalReason.INSUFFICIENT_FUNDS,
+                        card);
+            }
+
+            account.setReservedBalance(
+                    account.getReservedBalance().add(amount));
+
+            accountRepository.save(account);
+        }
 
         if (request.channel() == AuthorizationChannel.ECOMMERCE) {
             // CFL-48 : paiement en ligne -> OTP requis. On passe EN_ATTENTE sans authorizationCode.

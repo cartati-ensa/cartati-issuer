@@ -19,6 +19,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.cartati.issuer.card.Card;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
 
 /** CFL-49: idempotent release of an authorization reservation. */
 @Service
@@ -33,6 +37,8 @@ public class ReversalService {
     private final TransactionIdLock transactionIdLock;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public ReversalService(
             AuthorizationRecordRepository recordRepository,
@@ -94,12 +100,43 @@ public class ReversalService {
             throw new InvalidTransactionStateException(transactionId);
         }
 
-        Account account = lockAccount(record);
-        if (account.getReservedBalance().compareTo(record.getAmount()) < 0) {
-            throw new IllegalStateException("Reserved balance is below the authorization amount");
+        // CFL-52 : libération selon le modèle de financement
+        Card card = record.getCard();
+
+        if (card == null) {
+            throw new IllegalStateException(
+                    "Autorisation sans carte associée");
         }
-        account.setReservedBalance(account.getReservedBalance().subtract(record.getAmount()));
-        accountRepository.saveAndFlush(account);
+
+        if (card.isPrepaid()) {
+
+            // Verrouillage et actualisation du solde prépayé
+            entityManager.refresh(
+                    card,
+                    LockModeType.PESSIMISTIC_WRITE);
+
+            card.releasePrepaidReservation(record.getAmount());
+
+            entityManager.flush();
+
+        } else {
+
+            // CFL-49 : comportement existant des cartes classiques
+            Account account = lockAccount(record);
+
+            if (account.getReservedBalance()
+                    .compareTo(record.getAmount()) < 0) {
+
+                throw new IllegalStateException(
+                        "Reserved balance is below the authorization amount");
+            }
+
+            account.setReservedBalance(
+                    account.getReservedBalance()
+                            .subtract(record.getAmount()));
+
+            accountRepository.saveAndFlush(account);
+        }
 
         record.cancel(respondedAt);
         recordRepository.saveAndFlush(record);

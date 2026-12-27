@@ -14,7 +14,13 @@ public class InvalidTransactionStateException extends RuntimeException {
         super("Transaction is not awaiting an OTP");
         this.transactionId = transactionId;
     }
+    public InvalidTransactionStateException(
+            UUID transactionId,
+            String message) {
 
+        super(message);
+        this.transactionId = transactionId;
+    }
     public UUID getTransactionId() {
         return transactionId;
     }

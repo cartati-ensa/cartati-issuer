@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import com.cartati.issuer.card.CardIssuanceService;
+import com.cartati.issuer.card.IssueCardRequest;
+import com.cartati.issuer.card.IssuedCardResponse;
+import com.cartati.issuer.card.PrepaidTopUpRequest;
+import com.cartati.issuer.card.PrepaidTopUpService;
 import com.cartati.issuer.account.Account;
 import com.cartati.issuer.account.AccountRepository;
 import com.cartati.issuer.account.AccountStatus;
@@ -44,6 +48,12 @@ class AuthorizationServiceTest {
     private static final String PAN = "4000001234567890";
     private static final String CVV = "123";
     private static final String ACCOUNT_NUMBER = "ACC-AUTH-TEST";
+
+    @Autowired
+    private CardIssuanceService issuanceService;
+
+    @Autowired
+    private PrepaidTopUpService topUpService;
 
     @Autowired
     private CardBlockingService cardBlockingService;
@@ -452,13 +462,12 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void doesNotUseDebitAccountBalanceForNonDebitCardTypes() throws Exception {
-        card.setCardType(CardType.PREPAID);
-        cardRepository.saveAndFlush(card);
-        assertFundingModelUnavailable();
+    void doesNotUseDebitAccountBalanceForCreditCards()
+            throws Exception {
 
         card.setCardType(CardType.CREDIT);
         cardRepository.saveAndFlush(card);
+
         assertFundingModelUnavailable();
     }
 
@@ -721,6 +730,162 @@ class AuthorizationServiceTest {
             executor.shutdownNow();
         }
     }
+    private IssuedCardResponse issuePrepaidCard(UUID ownerId) {
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        return issuanceService.issueCard(
+                new IssueCardRequest(
+                        account.getAccountNumber(),
+                        CardType.PREPAID,
+                        50_000L,
+                        300_000L));
+    }
+
+    private AuthorizationRequest prepaidRequest(
+            IssuedCardResponse issued,
+            UUID transactionId,
+            long amountCents) {
+
+        return new AuthorizationRequest(
+                transactionId,
+                issued.pan(),
+                issued.expiryMonth(),
+                issued.expiryYear(),
+                null,
+                amountCents,
+                "MAD",
+                AuthorizationChannel.POS,
+                "M-TEST",
+                "MA",
+                Instant.now());
+    }
+    @Test
+    void shouldAuthorizePrepaidUsingCardBalance() {
+
+        UUID ownerId = UUID.randomUUID();
+
+        IssuedCardResponse issued = issuePrepaidCard(ownerId);
+
+        // Compte initial : 100 MAD
+        // Recharge : 80 MAD
+        topUpService.topUp(
+                issued.cardToken(),
+                ownerId,
+                new PrepaidTopUpRequest(
+                        UUID.randomUUID(), 8_000L));
+
+        // Paiement : 50 MAD
+        AuthorizationResponse response =
+                authorizationService.authorize(
+                        prepaidRequest(
+                                issued,
+                                UUID.randomUUID(),
+                                5_000L));
+
+        assertThat(response.status())
+                .isEqualTo("AUTORISEE");
+
+        Card saved = cardRepository
+                .findByCardToken(issued.cardToken())
+                .orElseThrow();
+
+        assertThat(saved.getPrepaidBalance())
+                .isEqualByComparingTo("80.00");
+
+        assertThat(saved.getPrepaidReservedBalance())
+                .isEqualByComparingTo("50.00");
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("30.00");
+
+        Account reloaded = accountRepository
+                .findById(account.getId())
+                .orElseThrow();
+
+        assertThat(reloaded.getBalance())
+                .isEqualByComparingTo("20.00");
+
+        assertThat(reloaded.getReservedBalance()).isZero();
+    }
+    @Test
+    void shouldRefusePrepaidWithoutUsingAccountBalance() {
+
+        UUID ownerId = UUID.randomUUID();
+
+        IssuedCardResponse issued = issuePrepaidCard(ownerId);
+
+        // Carte vide, compte bancaire de 100 MAD
+        AuthorizationResponse response =
+                authorizationService.authorize(
+                        prepaidRequest(
+                                issued,
+                                UUID.randomUUID(),
+                                5_000L));
+
+        assertThat(response.status())
+                .isEqualTo("REFUSEE");
+
+        assertThat(response.declineCode())
+                .isEqualTo("SOLDE_INSUFFISANT");
+
+        Card saved = cardRepository
+                .findByCardToken(issued.cardToken())
+                .orElseThrow();
+
+        assertThat(saved.getPrepaidBalance()).isZero();
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        Account reloaded = accountRepository
+                .findById(account.getId())
+                .orElseThrow();
+
+        assertThat(reloaded.getBalance())
+                .isEqualByComparingTo("100.00");
+
+        assertThat(reloaded.getReservedBalance()).isZero();
+    }
+    @Test
+    void shouldNotReservePrepaidBalanceTwice() {
+
+        UUID ownerId = UUID.randomUUID();
+
+        IssuedCardResponse issued = issuePrepaidCard(ownerId);
+
+        topUpService.topUp(
+                issued.cardToken(),
+                ownerId,
+                new PrepaidTopUpRequest(
+                        UUID.randomUUID(), 8_000L));
+
+        AuthorizationRequest request =
+                prepaidRequest(
+                        issued,
+                        UUID.randomUUID(),
+                        3_000L);
+
+        AuthorizationResponse first =
+                authorizationService.authorize(request);
+
+        AuthorizationResponse second =
+                authorizationService.authorize(request);
+
+        assertThat(first.status()).isEqualTo("AUTORISEE");
+
+        assertThat(second).isEqualTo(first);
+
+        Card saved = cardRepository
+                .findByCardToken(issued.cardToken())
+                .orElseThrow();
+
+        assertThat(saved.getPrepaidReservedBalance())
+                .isEqualByComparingTo("30.00");
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("50.00");
+    }
+
 
 
 }

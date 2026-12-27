@@ -18,4 +18,11 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select account from Account account where account.id = :id")
     Optional<Account> findByIdForUpdate(@Param("id") Long id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT a FROM Account a
+        WHERE a.accountNumber = :accountNumber
+        """)
+    Optional<Account> findByAccountNumberForUpdate(
+            @Param("accountNumber") String accountNumber);
 }

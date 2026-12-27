@@ -25,8 +25,27 @@ import java.time.Instant;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
-
+import org.hibernate.annotations.Check;
 @Entity
+@Check(constraints = """
+    (
+        card_type = 'PREPAID'
+        AND prepaid_balance IS NOT NULL
+        AND prepaid_reserved_balance IS NOT NULL
+        AND prepaid_level IS NOT NULL
+        AND prepaid_balance >= 0
+        AND prepaid_reserved_balance >= 0
+        AND prepaid_reserved_balance <= prepaid_balance
+        AND prepaid_level IN ('ANONYMOUS', 'VERIFIED')
+    )
+    OR
+    (
+        card_type <> 'PREPAID'
+        AND prepaid_balance IS NULL
+        AND prepaid_reserved_balance IS NULL
+        AND prepaid_level IS NULL
+    )
+    """)
 @Table(
         name = "cards",
         uniqueConstraints = {
@@ -65,6 +84,24 @@ public class Card {
     @Digits(integer = 17, fraction = 2)
     @Column(name = "monthly_limit", precision = 19, scale = 2)
     private BigDecimal monthlyLimit;
+
+    /** Solde propre de la carte prépayée. */
+    @DecimalMin("0.00")
+    @Digits(integer = 17, fraction = 2)
+    @Column(name = "prepaid_balance", precision = 19, scale = 2)
+    private BigDecimal prepaidBalance;
+
+    /** Montant réservé pour les paiements en attente. */
+    @DecimalMin("0.00")
+    @Digits(integer = 17, fraction = 2)
+    @Column(name = "prepaid_reserved_balance", precision = 19, scale = 2)
+    private BigDecimal prepaidReservedBalance;
+
+    /** Niveau d'identification du porteur. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "prepaid_level", length = 16)
+    private PrepaidLevel prepaidLevel;
+
 
     @NotNull
     @Min(1)
@@ -142,6 +179,11 @@ public class Card {
         this.status = status;
         this.cardType = cardType;
         this.account = account;
+        if (cardType == CardType.PREPAID) {
+            this.prepaidBalance = BigDecimal.ZERO;
+            this.prepaidReservedBalance = BigDecimal.ZERO;
+            this.prepaidLevel = PrepaidLevel.ANONYMOUS;
+        }
     }
 
     @PrePersist
@@ -297,4 +339,257 @@ public class Card {
     public boolean isVirtualExpired(Instant now) {
         return virtualExpiresAt != null && !now.isBefore(virtualExpiresAt);
     }
+    // CFL-52 : gestion de la carte prépayée
+
+    public boolean isPrepaid() {
+        return cardType == CardType.PREPAID;
+    }
+
+    public BigDecimal getPrepaidBalance() {
+        return prepaidBalance;
+    }
+
+    public BigDecimal getPrepaidReservedBalance() {
+        return prepaidReservedBalance;
+    }
+
+    public PrepaidLevel getPrepaidLevel() {
+        return prepaidLevel;
+    }
+
+    /** Solde réellement disponible pour un paiement. */
+    public BigDecimal getAvailablePrepaidBalance() {
+        if (!isPrepaid()) {
+            throw new IllegalStateException(
+                    "Cette carte n'est pas une carte prépayée");
+        }
+
+        return prepaidBalance.subtract(prepaidReservedBalance);
+    }
+
+    /**
+     * CFL-52 : crédite une carte prépayée dans la limite
+     * du plafond correspondant à son niveau.
+     */
+    public boolean tryTopUp(
+            BigDecimal amount,
+            BigDecimal maxBalance) {
+
+        if (!isPrepaid()) {
+            throw new IllegalStateException(
+                    "Cette carte n'est pas prépayée");
+        }
+
+        if (status != CardStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "La carte doit être active");
+        }
+
+        if (amount == null || amount.signum() <= 0
+                || amount.scale() > 2) {
+            throw new IllegalArgumentException(
+                    "Montant de recharge invalide");
+        }
+
+        if (maxBalance == null || maxBalance.signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Plafond de solde invalide");
+        }
+
+        BigDecimal newBalance = prepaidBalance.add(amount);
+
+        if (newBalance.compareTo(maxBalance) > 0) {
+            return false;
+        }
+
+        this.prepaidBalance = newBalance;
+        return true;
+    }
+    /**
+     * CFL-52 : passage au niveau vérifié.
+     * Opération idempotente.
+     */
+    public boolean upgradePrepaidLevel() {
+
+        if (!isPrepaid()) {
+            throw new IllegalStateException(
+                    "Cette carte n'est pas prépayée");
+        }
+
+        if (status != CardStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "La carte doit être active");
+        }
+
+        if (prepaidLevel == PrepaidLevel.VERIFIED) {
+            return false;
+        }
+
+        if (prepaidLevel != PrepaidLevel.ANONYMOUS) {
+            throw new IllegalStateException(
+                    "Niveau prépayé invalide");
+        }
+
+        this.prepaidLevel = PrepaidLevel.VERIFIED;
+
+        return true;
+    }
+    /**
+     * CFL-52 : validation des montants prépayés.
+     */
+    private void validatePrepaidAmount(BigDecimal amount) {
+
+        if (!isPrepaid()) {
+            throw new IllegalStateException(
+                    "Cette carte n'est pas prépayée");
+        }
+
+        if (amount == null
+                || amount.signum() <= 0
+                || amount.scale() > 2) {
+
+            throw new IllegalArgumentException(
+                    "Montant prépayé invalide");
+        }
+    }
+    /**
+     * Réserve les fonds sans débiter définitivement la carte.
+     */
+    public boolean tryReservePrepaid(BigDecimal amount) {
+
+        validatePrepaidAmount(amount);
+
+        if (status != CardStatus.ACTIVE) {
+            throw new IllegalStateException(
+                    "La carte doit être active");
+        }
+
+        if (getAvailablePrepaidBalance().compareTo(amount) < 0) {
+            return false;
+        }
+
+        prepaidReservedBalance =
+                prepaidReservedBalance.add(amount);
+
+        return true;
+    }
+    /**
+     * Libère les fonds réservés lors d'une annulation
+     * ou d'un échec de validation OTP.
+     */
+    public void releasePrepaidReservation(BigDecimal amount) {
+
+        validatePrepaidAmount(amount);
+
+        if (prepaidReservedBalance.compareTo(amount) < 0) {
+            throw new IllegalStateException(
+                    "Montant réservé insuffisant");
+        }
+
+        prepaidReservedBalance =
+                prepaidReservedBalance.subtract(amount);
+    }
+    /**
+     * Débite le montant capturé et libère la totalité
+     * de la réservation correspondante.
+     */
+    public void capturePrepaid(
+            BigDecimal authorizedAmount,
+            BigDecimal capturedAmount) {
+
+        validatePrepaidAmount(authorizedAmount);
+        validatePrepaidAmount(capturedAmount);
+
+        if (capturedAmount.compareTo(authorizedAmount) > 0) {
+            throw new IllegalArgumentException(
+                    "Capture supérieure au montant autorisé");
+        }
+
+        if (prepaidReservedBalance.compareTo(authorizedAmount) < 0) {
+            throw new IllegalStateException(
+                    "Réservation insuffisante");
+        }
+
+        if (prepaidBalance.compareTo(capturedAmount) < 0) {
+            throw new IllegalStateException(
+                    "Solde prépayé insuffisant");
+        }
+
+        prepaidBalance =
+                prepaidBalance.subtract(capturedAmount);
+
+        prepaidReservedBalance =
+                prepaidReservedBalance.subtract(authorizedAmount);
+    }
+    /**
+     * CFL-52 : remboursement d'un paiement prépayé.
+     * Une carte bloquée peut recevoir un remboursement.
+     */
+    public boolean tryRefundPrepaid(
+            BigDecimal amount,
+            BigDecimal maxBalance) {
+
+        validatePrepaidAmount(amount);
+
+        if (status == CardStatus.CANCELLED) {
+            return false;
+        }
+
+        if (maxBalance == null || maxBalance.signum() <= 0) {
+            throw new IllegalArgumentException(
+                    "Plafond de solde invalide");
+        }
+
+        BigDecimal newBalance = prepaidBalance.add(amount);
+
+        if (newBalance.compareTo(maxBalance) > 0) {
+            return false;
+        }
+
+        prepaidBalance = newBalance;
+
+        return true;
+    }
+    /**
+     * CFL-52 : clôture définitive d'une carte prépayée.
+     * Retourne le montant à restituer au compte bancaire.
+     */
+    public BigDecimal closePrepaid() {
+
+        if (!isPrepaid()) {
+            throw new IllegalStateException(
+                    "Cette carte n'est pas une carte prépayée");
+        }
+
+        // Protection contre le double remboursement
+        if (status == CardStatus.CANCELLED) {
+            return BigDecimal.ZERO;
+        }
+
+        if (status != CardStatus.ACTIVE
+                && status != CardStatus.BLOCKED
+                && status != CardStatus.EXPIRED) {
+            throw new IllegalStateException(
+                    "Statut incompatible avec la clôture");
+        }
+
+        if (prepaidReservedBalance.signum() != 0) {
+            throw new IllegalStateException(
+                    "Des paiements sont encore en attente");
+        }
+
+        if (prepaidBalance.signum() < 0) {
+            throw new IllegalStateException(
+                    "Solde prépayé incohérent");
+        }
+
+        BigDecimal amountToRefund = prepaidBalance;
+
+        prepaidBalance = BigDecimal.ZERO;
+        prepaidReservedBalance = BigDecimal.ZERO;
+        status = CardStatus.CANCELLED;
+
+        return amountToRefund;
+    }
+
 }

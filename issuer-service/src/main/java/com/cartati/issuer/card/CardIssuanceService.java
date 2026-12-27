@@ -6,7 +6,6 @@ import com.cartati.issuer.account.AccountStatus;
 import com.cartati.issuer.exception.AccountNotActiveException;
 import com.cartati.issuer.exception.AccountNotFoundException;
 import com.cartati.issuer.exception.InvalidLimitsException;
-import com.cartati.issuer.exception.UnsupportedCardTypeException;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -42,10 +41,6 @@ public class CardIssuanceService {
 
     @Transactional
     public IssuedCardResponse issueCard(IssueCardRequest request) {
-        // 1. Règles qui ne demandent pas la base
-        if (request.cardType() == CardType.PREPAID) {
-            throw new UnsupportedCardTypeException(request.cardType());
-        }
         BigDecimal dailyLimit = BigDecimal.valueOf(request.dailyLimitCents(), 2);
         BigDecimal monthlyLimit = BigDecimal.valueOf(request.monthlyLimitCents(), 2);
         if (dailyLimit.compareTo(monthlyLimit) > 0) {

@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import com.cartati.issuer.card.CardIssuanceService;
+import com.cartati.issuer.card.IssueCardRequest;
+import com.cartati.issuer.card.IssuedCardResponse;
+import com.cartati.issuer.card.PrepaidTopUpService;
+import com.cartati.issuer.card.PrepaidTopUpRequest;
 import com.cartati.issuer.account.Account;
 import com.cartati.issuer.account.AccountRepository;
 import com.cartati.issuer.account.AccountStatus;
@@ -64,6 +68,11 @@ class ReversalServiceTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private CardIssuanceService issuanceService;
+
+    @Autowired
+    private PrepaidTopUpService topUpService;
 
     private Account account;
     private Card card;
@@ -262,4 +271,182 @@ class ReversalServiceTest {
     private Account account() {
         return accountRepository.findById(account.getId()).orElseThrow();
     }
+    private IssuedCardResponse createPrepaidCard() {
+
+        UUID ownerId = UUID.randomUUID();
+
+        account.setOwnerUserId(ownerId);
+        accountRepository.saveAndFlush(account);
+
+        IssuedCardResponse issued =
+                issuanceService.issueCard(
+                        new IssueCardRequest(
+                                account.getAccountNumber(),
+                                CardType.PREPAID,
+                                50_000L,
+                                300_000L));
+
+        // Recharge de 300 MAD
+        topUpService.topUp(
+                issued.cardToken(),
+                ownerId,
+                new PrepaidTopUpRequest(
+                        UUID.randomUUID(), 30_000L));
+
+        return issued;
+    }
+
+    private UUID authorizePrepaid(
+            IssuedCardResponse issued,
+            AuthorizationChannel channel) {
+
+        UUID transactionId = UUID.randomUUID();
+
+        String cvv = channel == AuthorizationChannel.ECOMMERCE
+                ? issued.cvv()
+                : null;
+
+        AuthorizationRequest request =
+                new AuthorizationRequest(
+                        transactionId,
+                        issued.pan(),
+                        issued.expiryMonth(),
+                        issued.expiryYear(),
+                        cvv,
+                        10_000L,
+                        "MAD",
+                        channel,
+                        "M-REVERSAL",
+                        "MA",
+                        Instant.now());
+
+        var response = authorizationService.authorize(request);
+
+        assertThat(response.status()).isEqualTo(
+                channel == AuthorizationChannel.POS
+                        ? "AUTORISEE"
+                        : "EN_ATTENTE");
+
+        return transactionId;
+    }
+
+    private Card reloadPrepaid(IssuedCardResponse issued) {
+
+        return cardRepository
+                .findByCardToken(issued.cardToken())
+                .orElseThrow();
+    }
+    @Test
+    void prepaidReversalShouldReleaseReservation() {
+
+        IssuedCardResponse issued = createPrepaidCard();
+
+        UUID transactionId = authorizePrepaid(
+                issued, AuthorizationChannel.POS);
+
+        assertThat(reloadPrepaid(issued)
+                .getPrepaidReservedBalance())
+                .isEqualByComparingTo("100.00");
+
+        OperationResponse response = reversalService.reverse(
+                request(transactionId, ReversalReason.TIMEOUT));
+
+        assertThat(response.result()).isEqualTo("SUCCESS");
+
+        assertThat(response.transactionStatus())
+                .isEqualTo("ANNULEE");
+
+        Card saved = reloadPrepaid(issued);
+
+        assertThat(saved.getPrepaidBalance())
+                .isEqualByComparingTo("300.00");
+
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("300.00");
+
+        assertThat(account().getBalance())
+                .isEqualByComparingTo("700.00");
+
+        assertThat(account().getReservedBalance()).isZero();
+    }
+    @Test
+    void prepaidReversalShouldCancelPendingOtp() {
+
+        IssuedCardResponse issued = createPrepaidCard();
+
+        UUID transactionId = authorizePrepaid(
+                issued, AuthorizationChannel.ECOMMERCE);
+
+        reversalService.reverse(
+                request(transactionId,
+                        ReversalReason.CANCELLATION));
+
+        var record = recordRepository
+                .findByTransactionId(transactionId)
+                .orElseThrow();
+
+        assertThat(record.isCancelled()).isTrue();
+        assertThat(record.isPendingOtp()).isFalse();
+        assertThat(record.getOtpSecret()).isNull();
+
+        Card saved = reloadPrepaid(issued);
+
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("300.00");
+
+        assertThat(account().getBalance())
+                .isEqualByComparingTo("700.00");
+
+        assertThat(account().getReservedBalance()).isZero();
+    }
+    @Test
+    void prepaidReversalShouldBeIdempotent() {
+
+        IssuedCardResponse issued = createPrepaidCard();
+
+        UUID firstTransaction = authorizePrepaid(
+                issued, AuthorizationChannel.POS);
+
+        UUID secondTransaction = authorizePrepaid(
+                issued, AuthorizationChannel.POS);
+
+        // Deux réservations de 100 MAD
+        assertThat(reloadPrepaid(issued)
+                .getPrepaidReservedBalance())
+                .isEqualByComparingTo("200.00");
+
+        ReversalRequest reversal = request(
+                firstTransaction, ReversalReason.TIMEOUT);
+
+        OperationResponse first =
+                reversalService.reverse(reversal);
+
+        OperationResponse second =
+                reversalService.reverse(reversal);
+
+        assertThat(second).isEqualTo(first);
+
+        Card saved = reloadPrepaid(issued);
+
+        // Seule la première réservation est libérée
+        assertThat(saved.getPrepaidReservedBalance())
+                .isEqualByComparingTo("100.00");
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("200.00");
+
+        assertThat(authorizationService
+                .getState(secondTransaction).status())
+                .isEqualTo("AUTORISEE");
+
+        assertThat(account().getBalance())
+                .isEqualByComparingTo("700.00");
+
+        assertThat(account().getReservedBalance()).isZero();
+    }
+
 }
