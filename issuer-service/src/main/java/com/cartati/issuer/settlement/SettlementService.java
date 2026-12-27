@@ -23,7 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
+import com.cartati.issuer.card.Card;
+import com.cartati.issuer.card.PrepaidProperties;
+import jakarta.persistence.LockModeType;
 /**
  * CFL-50 : capture et remboursement côté émetteur.
  *
@@ -54,6 +56,7 @@ public class SettlementService {
     private final OperationFingerprinter fingerprinter;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final PrepaidProperties prepaidProperties;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -64,14 +67,21 @@ public class SettlementService {
             AccountRepository accountRepository,
             OperationFingerprinter fingerprinter,
             Clock clock,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            PrepaidProperties prepaidProperties) {
+
         this.recordRepository = recordRepository;
         this.operationRepository = operationRepository;
         this.accountRepository = accountRepository;
         this.fingerprinter = fingerprinter;
         this.clock = clock;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.prepaidProperties = prepaidProperties;
+
+        this.transactionTemplate =
+                new TransactionTemplate(transactionManager);
+
+        this.transactionTemplate.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public OperationResponse capture(CaptureRequest request) {
@@ -129,9 +139,29 @@ public class SettlementService {
         }
 
         // Débit définitif du capturé ; libération de TOUTE la réservation de ce paiement (reliquat inclus).
-        account.setBalance(account.getBalance().subtract(amount));
-        account.setReservedBalance(account.getReservedBalance().subtract(record.getAmount()));
-        accountRepository.save(account);
+        // CFL-52 : capture selon le modèle de financement
+        Card card = record.getCard();
+
+        if (card.isPrepaid()) {
+
+            card.capturePrepaid(
+                    record.getAmount(),
+                    amount);
+
+            entityManager.flush();
+
+        } else {
+
+            // CFL-50 : cartes classiques et virtuelles
+            account.setBalance(
+                    account.getBalance().subtract(amount));
+
+            account.setReservedBalance(
+                    account.getReservedBalance()
+                            .subtract(record.getAmount()));
+
+            accountRepository.save(account);
+        }
 
         record.capture(amount);
         recordRepository.saveAndFlush(record);
@@ -170,8 +200,34 @@ public class SettlementService {
             throw new AmountExceededException(transactionId);
         }
 
-        account.setBalance(account.getBalance().add(amount));
-        accountRepository.save(account);
+        // CFL-52 : remboursement selon le modèle de financement
+        Card card = record.getCard();
+
+        if (card.isPrepaid()) {
+
+            BigDecimal maxBalance =
+                    prepaidProperties.maxBalanceFor(
+                            card.getPrepaidLevel());
+
+            boolean refunded = card.tryRefundPrepaid(
+                    amount, maxBalance);
+
+            if (!refunded) {
+                throw new InvalidTransactionStateException(
+                        transactionId,
+                        "Remboursement impossible : carte clôturée "  + "ou plafond dépassé");
+            }
+
+            entityManager.flush();
+
+        } else {
+
+            // CFL-50 : cartes classiques et virtuelles
+            account.setBalance(
+                    account.getBalance().add(amount));
+
+            accountRepository.save(account);
+        }
 
         record.refund(amount);
         recordRepository.saveAndFlush(record);
@@ -188,14 +244,29 @@ public class SettlementService {
     }
 
     private Account lockAccount(AuthorizationRecord record) {
-        if (record.getCard() == null) {
+
+        Card card = record.getCard();
+
+        if (card == null) {
             throw new IllegalStateException(
-                    "Captured authorization has no linked card: " + record.getTransactionId());
+                    "Autorisation sans carte associée : "
+                            + record.getTransactionId());
         }
-        Long accountId = record.getCard().getAccount().getId();
+
+        // CFL-52 : verrouiller la carte avant le compte
+        if (card.isPrepaid()) {
+
+            entityManager.refresh(
+                    card,
+                    LockModeType.PESSIMISTIC_WRITE);
+        }
+
+        Long accountId = card.getAccount().getId();
+
         return accountRepository.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new IllegalStateException(
-                        "Account missing for transaction " + record.getTransactionId()));
+                        "Compte introuvable pour la transaction "
+                                + record.getTransactionId()));
     }
 
     private OperationResponse persist(PaymentOperation operation) {
