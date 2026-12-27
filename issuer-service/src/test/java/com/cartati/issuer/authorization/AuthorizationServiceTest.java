@@ -18,6 +18,7 @@ import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
 import com.cartati.issuer.card.CardType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -84,6 +85,9 @@ class AuthorizationServiceTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private MeterRegistry meterRegistry;
+
     private Account account;
     private Card card;
 
@@ -141,14 +145,36 @@ class AuthorizationServiceTest {
     void returnsOriginalResultForRepeatedTransactionIdWithoutReservingAgain() {
         UUID transactionId = UUID.randomUUID();
         AuthorizationRequest request = request(transactionId, 7_000L);
+        double counterBefore = authorizationOutcomeCounter();
+        long durationsBefore = authorizationDurationCount();
 
         AuthorizationResponse first = authorizationService.authorize(request);
+        assertThat(authorizationOutcomeCounter()).isEqualTo(counterBefore + 1);
+        assertThat(authorizationDurationCount()).isEqualTo(durationsBefore + 1);
+
         AuthorizationResponse retry = authorizationService.authorize(request);
 
         assertThat(retry).isEqualTo(first);
+        assertThat(authorizationOutcomeCounter()).isEqualTo(counterBefore + 1);
+        assertThat(authorizationDurationCount()).isEqualTo(durationsBefore + 2);
         assertThat(authorizationRecordRepository.count()).isEqualTo(1);
         assertThat(accountRepository.findById(account.getId()).orElseThrow().getReservedBalance())
                 .isEqualByComparingTo("70.00");
+    }
+
+    private double authorizationOutcomeCounter() {
+        return meterRegistry.get("cartati_payment_operation_total")
+                .tag("operation", "authorization")
+                .tag("outcome", "approved")
+                .counter()
+                .count();
+    }
+
+    private long authorizationDurationCount() {
+        return meterRegistry.get("cartati_payment_operation_duration_seconds")
+                .tag("operation", "authorization")
+                .timer()
+                .count();
     }
 
     @Test

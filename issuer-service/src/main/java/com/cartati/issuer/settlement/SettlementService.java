@@ -8,6 +8,7 @@ import com.cartati.issuer.authorization.AuthorizationRecordRepository;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
 import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
+import com.cartati.issuer.metrics.PaymentMetrics;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
@@ -56,6 +57,7 @@ public class SettlementService {
     private final OperationFingerprinter fingerprinter;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final PaymentMetrics metrics;
     private final PrepaidProperties prepaidProperties;
 
     @PersistenceContext
@@ -68,6 +70,7 @@ public class SettlementService {
             OperationFingerprinter fingerprinter,
             Clock clock,
             PlatformTransactionManager transactionManager,
+            PaymentMetrics metrics,
             PrepaidProperties prepaidProperties) {
 
         this.recordRepository = recordRepository;
@@ -75,40 +78,65 @@ public class SettlementService {
         this.accountRepository = accountRepository;
         this.fingerprinter = fingerprinter;
         this.clock = clock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.metrics = metrics;
         this.prepaidProperties = prepaidProperties;
-
-        this.transactionTemplate =
-                new TransactionTemplate(transactionManager);
-
-        this.transactionTemplate.setPropagationBehavior(
-                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public OperationResponse capture(CaptureRequest request) {
         String fingerprint = fingerprinter.capture(request);
-        Optional<PaymentOperation> preLock = findOperation(OperationType.CAPTURE, request.transactionId());
-        if (preLock.isPresent()) {
-            return replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-        }
+        long startNanos = System.nanoTime();
         try {
-            return transactionTemplate.execute(status -> doCapture(request, fingerprint));
-        } catch (DataIntegrityViolationException exception) {
-            return resolveAfterIntegrityViolation(
-                    OperationType.CAPTURE, request.transactionId(), fingerprint, request.transactionId(), exception);
+            Optional<PaymentOperation> preLock = findOperation(OperationType.CAPTURE, request.transactionId());
+            if (preLock.isPresent()) {
+                OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
+                metrics.recordCaptureReplay(startNanos);
+                return response;
+            }
+            OperationResponse response;
+            try {
+                response = transactionTemplate.execute(status -> doCapture(request, fingerprint));
+            } catch (DataIntegrityViolationException exception) {
+                response = resolveAfterIntegrityViolation(
+                        OperationType.CAPTURE, request.transactionId(), fingerprint, request.transactionId(), exception);
+                metrics.recordCaptureReplay(startNanos);
+                return response;
+            }
+            // Transaction committed: record the new operation after commit.
+            metrics.recordCapture(startNanos);
+            return response;
+        } catch (RuntimeException ex) {
+            metrics.recordCaptureError(startNanos, ex);
+            throw ex;
         }
     }
 
     public OperationResponse refund(RefundRequest request) {
         String fingerprint = fingerprinter.refund(request);
-        Optional<PaymentOperation> preLock = findOperation(OperationType.REFUND, request.operationId());
-        if (preLock.isPresent()) {
-            return replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-        }
+        long startNanos = System.nanoTime();
         try {
-            return transactionTemplate.execute(status -> doRefund(request, fingerprint));
-        } catch (DataIntegrityViolationException exception) {
-            return resolveAfterIntegrityViolation(
-                    OperationType.REFUND, request.operationId(), fingerprint, request.transactionId(), exception);
+            Optional<PaymentOperation> preLock = findOperation(OperationType.REFUND, request.operationId());
+            if (preLock.isPresent()) {
+                OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
+                metrics.recordRefundReplay(startNanos);
+                return response;
+            }
+            OperationResponse response;
+            try {
+                response = transactionTemplate.execute(status -> doRefund(request, fingerprint));
+            } catch (DataIntegrityViolationException exception) {
+                response = resolveAfterIntegrityViolation(
+                        OperationType.REFUND, request.operationId(), fingerprint, request.transactionId(), exception);
+                metrics.recordRefundReplay(startNanos);
+                return response;
+            }
+            // Transaction committed: record the new operation after commit.
+            metrics.recordRefund(startNanos);
+            return response;
+        } catch (RuntimeException ex) {
+            metrics.recordRefundError(startNanos, ex);
+            throw ex;
         }
     }
 
