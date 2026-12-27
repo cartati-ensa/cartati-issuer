@@ -36,6 +36,15 @@ export class CardholderService {
     return this.http.get<PendingCode[]>('/api/v1/cardholder/authorizations/pending-otp', { observe: 'response' });
   }
 
+  /** transactionId identifie la recharge : la renvoyer ne débite pas deux fois. */
+  topUp(cardToken: string, transactionId: string, amountCents: number): Observable<unknown> {
+    return this.http.post(`/api/v1/cardholder/cards/${encodeURIComponent(cardToken)}/top-up`, { transactionId, amountCents });
+  }
+
+  closeCard(cardToken: string): Observable<unknown> {
+    return this.http.post(`/api/v1/cardholder/cards/${encodeURIComponent(cardToken)}/close`, {});
+  }
+
   blockCard(cardToken: string): Observable<CardBlockResponse> {
     return this.http.post<CardBlockResponse>(
       `/api/issuer/cards/${encodeURIComponent(cardToken)}/block`,

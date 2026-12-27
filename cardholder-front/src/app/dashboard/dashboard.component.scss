@@ -75,6 +75,10 @@ h2 { font-size: 1.55rem; line-height: 1.2; letter-spacing: -0.02em; }
 .limits { margin-top: 12px; color: var(--ink-soft); font-size: 0.95rem; }
 .link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--dusk); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
+.close-card { display: block; color: var(--bank); }
+.wallet app-reserve { display: block; margin-top: 12px; }
+.refill { display: block; width: 100%; margin-top: 12px; }
+
 .wallet + h2 { margin-top: 28px; }
 .accounts li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .accounts .closed { color: var(--ink-soft); }

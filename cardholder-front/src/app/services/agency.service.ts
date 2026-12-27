@@ -78,6 +78,11 @@ export class AgencyService {
     return this.http.post(`/api/issuer/cards/${encodeURIComponent(cardToken)}/block`, {});
   }
 
+  /** L'identité du porteur est vérifiée au guichet : le plafond de sa carte prépayée augmente. */
+  verifyPrepaid(cardToken: string, ownerUserId: string): Observable<unknown> {
+    return this.http.put(`/api/issuer/cards/${encodeURIComponent(cardToken)}/verify`, { ownerUserId });
+  }
+
   issueCard(accountNumber: string, cardType: string, dailyLimitCents: number, monthlyLimitCents: number) {
     return this.http.post<IssuedCard>('/api/issuer/cards', {
       accountNumber, cardType, dailyLimitCents, monthlyLimitCents

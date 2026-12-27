@@ -25,7 +25,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.cartati.issuer.card.Card;
-import com.cartati.issuer.card.PrepaidProperties;
 import jakarta.persistence.LockModeType;
 /**
  * CFL-50 : capture et remboursement côté émetteur.
@@ -58,7 +57,6 @@ public class SettlementService {
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final PaymentMetrics metrics;
-    private final PrepaidProperties prepaidProperties;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -70,8 +68,7 @@ public class SettlementService {
             OperationFingerprinter fingerprinter,
             Clock clock,
             PlatformTransactionManager transactionManager,
-            PaymentMetrics metrics,
-            PrepaidProperties prepaidProperties) {
+            PaymentMetrics metrics) {
 
         this.recordRepository = recordRepository;
         this.operationRepository = operationRepository;
@@ -81,7 +78,6 @@ public class SettlementService {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.metrics = metrics;
-        this.prepaidProperties = prepaidProperties;
     }
 
     public OperationResponse capture(CaptureRequest request) {
@@ -231,26 +227,14 @@ public class SettlementService {
         // CFL-52 : remboursement selon le modèle de financement
         Card card = record.getCard();
 
-        if (card.isPrepaid()) {
-
-            BigDecimal maxBalance =
-                    prepaidProperties.maxBalanceFor(
-                            card.getPrepaidLevel());
-
-            boolean refunded = card.tryRefundPrepaid(
-                    amount, maxBalance);
-
-            if (!refunded) {
-                throw new InvalidTransactionStateException(
-                        transactionId,
-                        "Remboursement impossible : carte clôturée "  + "ou plafond dépassé");
-            }
+        if (card.isPrepaid() && card.tryRefundPrepaid(amount)) {
 
             entityManager.flush();
 
         } else {
 
             // CFL-50 : cartes classiques et virtuelles
+            // CFL-74 : et carte prépayée clôturée, dont le solde est déjà revenu sur ce compte
             account.setBalance(
                     account.getBalance().add(amount));
 

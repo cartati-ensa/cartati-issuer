@@ -7,6 +7,7 @@ import { Observable, catchError, debounceTime, distinctUntilChanged, map, of, sw
 import { BankCardComponent } from '../cards/bank-card.component';
 import { CardholderCard } from '../models/cardholder.model';
 import { BankUser, ClientAccount, Handover, passwordHandover } from '../models/agency.model';
+import { ReserveComponent } from '../prepaid/reserve.component';
 import { AgencyService } from '../services/agency.service';
 import { money, phone, shortPan, toCents } from '../shared/money';
 import { PortraitComponent } from '../shared/portrait.component';
@@ -17,6 +18,10 @@ const MIN_SEARCH = 3;
 const day = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'Africa/Casablanca', day: 'numeric', month: 'long', year: 'numeric'
 });
+
+const CARD_NAMES: Record<string, string> = {
+  DEBIT: 'Carte de débit', CREDIT: 'Carte de crédit', PREPAID: 'Carte prépayée'
+};
 
 /** Ce que l'agent relit avant que la banque l'enregistre. */
 interface Check {
@@ -32,7 +37,7 @@ interface Check {
   selector: 'app-desk',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, BankCardComponent, CheckSumsComponent, PortraitComponent, UserFormComponent],
+  imports: [NgTemplateOutlet, BankCardComponent, CheckSumsComponent, PortraitComponent, ReserveComponent, UserFormComponent],
   templateUrl: './desk.component.html',
   styleUrl: './desk.component.scss'
 })
@@ -58,6 +63,8 @@ export class DeskComponent {
   protected readonly cardFor = signal('');
   /** Carte pour laquelle l'agent doit confirmer le blocage. */
   protected readonly cardToBlock = signal('');
+  /** Carte prépayée dont l'agent doit confirmer avoir vu la pièce d'identité du porteur. */
+  protected readonly cardToVerify = signal('');
   protected readonly askReset = signal(false);
   protected readonly check = signal<Check | null>(null);
 
@@ -105,6 +112,7 @@ export class DeskComponent {
     this.openingAccount.set(false);
     this.askReset.set(false);
     this.cardToBlock.set('');
+    this.cardToVerify.set('');
     this.cardFor.set('');
     this.seen.update((list) => [client, ...list.filter((other) => other.id !== client.id)].slice(0, 6));
     this.loadAccounts();
@@ -194,7 +202,7 @@ export class DeskComponent {
     this.fileError.set('');
     this.check.set({
       heading: 'Les plafonds sont-ils justes ?',
-      detail: `Carte de ${type === 'CREDIT' ? 'crédit' : 'débit'} pour ${this.name(client)}, compte ${accountNumber}`,
+      detail: `${CARD_NAMES[type] ?? 'Carte'} pour ${this.name(client)}, compte ${accountNumber}`,
       sums: [{ label: 'Par jour', cents: dailyCents }, { label: 'Par mois', cents: monthlyCents }],
       action: 'Émettre la carte',
       run: () => this.sendCard(client, accountNumber, type, dailyCents, monthlyCents)
@@ -237,6 +245,25 @@ export class DeskComponent {
       error: (error) => this.fail(error.status === 409
         ? 'Cette carte n’est plus active : il n’y a rien à bloquer.'
         : 'Le blocage n’a pas été confirmé : la carte paie peut-être encore. Recommencez.')
+    });
+  }
+
+  verify(card: CardholderCard): void {
+    const client = this.client();
+    if (!client || this.saving()) {
+      return;
+    }
+    this.start();
+    this.agency.verifyPrepaid(card.cardToken, client.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.cardToVerify.set('');
+        this.notice.set(`Identité vérifiée : le plafond de la carte ${shortPan(card.maskedPan)} est relevé.`);
+        this.loadAccounts();
+      },
+      error: (error) => this.fail(error.status === 409
+        ? 'Cette carte ou son compte n’est plus actif : son plafond ne change pas.'
+        : 'La vérification n’a pas été enregistrée. Recommencez.')
     });
   }
 

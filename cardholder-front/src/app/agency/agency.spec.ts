@@ -139,6 +139,28 @@ describe('Espace Agence', () => {
     expect(query('.lost')).toBeNull();
   }));
 
+  it('relève le plafond d’une carte prépayée une fois la pièce d’identité vue', fakeAsync(() => {
+    const card = (level: string, maxBalanceCents: number) => ({
+      ...issued, cardType: 'PREPAID',
+      prepaid: { balanceCents: 0, reservedBalanceCents: 0, level, maxBalanceCents, accountAvailableCents: 150000 }
+    });
+    start('AGENT');
+    openFile(user(), [{ ...account(), cards: [card('ANONYMOUS', 200000) as never] }]);
+    expect(text()).toContain('Porteur anonyme, plafond de 2 000,00 MAD');
+    query('.verify').click();
+    fixture.detectChanges();
+    http.expectNone('/api/issuer/cards/t1/verify');
+    query('.cards .solid').click();
+    const request = http.expectOne({ method: 'PUT', url: '/api/issuer/cards/t1/verify' });
+    expect(request.request.body).toEqual({ ownerUserId: 'c1' });
+    request.flush({});
+    http.expectOne('/api/issuer/accounts?ownerUserId=c1')
+      .flush([{ ...account(), cards: [card('VERIFIED', 2000000)] }]);
+    fixture.detectChanges();
+    expect(text()).toContain('Identité vérifiée, plafond de 20 000,00 MAD');
+    expect(query('.verify')).toBeNull();
+  }));
+
   it('refuse un plafond du jour plus haut que celui du mois, sans appeler la banque', fakeAsync(() => {
     start('AGENT');
     openFile();

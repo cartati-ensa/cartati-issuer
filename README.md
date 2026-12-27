@@ -40,6 +40,9 @@ besoin ; les autres routes s'appellent depuis le réseau Docker :
 | `PUT` | `/api/issuer/accounts/{numéro}/owner` | JWT ADMIN ou AGENT | Rattacher le compte à un porteur du socle |
 | `POST` | `/api/issuer/cards` | JWT ADMIN ou AGENT | Émettre une carte : PAN et CVV renvoyés **une seule fois** — via la Gateway |
 | `POST` | `/api/issuer/cards/{cardToken}/block` | JWT CLIENT propriétaire, ou ADMIN et AGENT (via la Gateway) | Opposition par le client (CFL-51) ou au guichet (CFL-72) |
+| `PUT` | `/api/issuer/cards/{cardToken}/verify` | JWT ADMIN ou AGENT (via la Gateway) | Identité du porteur vérifiée (`ownerUserId`) : plafond d'une carte prépayée relevé (CFL-52, CFL-73) |
+| `POST` | `/api/v1/cardholder/cards/{cardToken}/top-up` | JWT CLIENT propriétaire (via la Gateway) | Recharger une carte prépayée (`transactionId`, `amountCents`) depuis le compte lié (CFL-52) |
+| `POST` | `/api/v1/cardholder/cards/{cardToken}/close` | JWT CLIENT propriétaire (via la Gateway) | Clôturer une carte prépayée et rendre son solde au compte (CFL-52) |
 | `GET` | `/api/v1/cardholder/authorizations/{transactionId}/otp` | JWT CLIENT propriétaire (via la Gateway) | Consulter l'OTP (CFL-48) |
 
 Ne jamais créer de comptes ou de cartes en SQL : le PAN n'est stocké que sous forme d'empreinte HMAC, et
@@ -60,7 +63,7 @@ Hibernate avant l'OTP, elle faisait échouer tout paiement avec OTP) et donne de
 - **Écart à résoudre avant d'affirmer la conformité CVV :** le code actuel accepte les requêtes contenant un CVV et le vérifie via `CardHasher`, alors que la décision CFL-47 approuvée impose le fail-closed jusqu'à l'intégration d'un mécanisme approuvé. L'empreinte d'idempotence exclut le CVV; deux corps ne différant que par ce champ peuvent donc être traités comme identiques. CFL-49 ne modifie pas ce comportement; une décision/fix distinct est nécessaire.
 - L'idempotence d'autorisation persiste une empreinte HMAC à clé dédiée; les opérations settlement stockent leur réponse et ont une contrainte unique par type/clé. Les données CVV ne sont pas conservées dans ces empreintes.
 - Les limites nulles sont illimitées; les autorisations approuvées sont comptées par jour/mois calendaires UTC et les refus ne le sont pas. CFL-49 libère une réservation une seule fois sans débiter le compte; la capture et le remboursement sont des opérations distinctes de CFL-50.
-- L'OTP est pris en charge pour le parcours ECOMMERCE. Les règles spécifiques aux cartes virtuelles ne sont pas implémentées. Les types CREDIT/PREPAID échouent fermés à l'autorisation faute de modèle de financement pris en charge; les PREPAID sont aussi refusées à l'émission.
+- L'OTP est pris en charge pour le parcours ECOMMERCE. Les règles spécifiques aux cartes virtuelles ne sont pas implémentées. Une carte PREPAID paie avec son propre solde (CFL-52); son plafond (`PREPAID_ANONYMOUS_MAX_CENTS`, `PREPAID_VERIFIED_MAX_CENTS`) limite les recharges, pas les remboursements (CFL-73), et un remboursement reçu après la clôture va sur le compte lié (CFL-74); une carte CREDIT échoue fermée à l'autorisation faute de modèle de financement pris en charge.
 - Les motifs carte inconnue, carte annulée et compte inactif sont mappés à `CARTE_BLOQUEE`; CVV invalide à `SUSPICION_FRAUDE`. Devise incompatible et modèle de financement non pris en charge restent des erreurs techniques `SERVICE_UNAVAILABLE`, sans réservation.
 - Les règles de limites au-delà de la réservation initiale nécessitent un suivi dédié.
 
