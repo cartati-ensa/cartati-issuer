@@ -300,10 +300,7 @@ class PaymentMetricsTest {
     }
 
     // -------------------------------------------------------------------------
-    // Idempotent replay: contributes to duration, does not add a second outcome count
-    // (verified via the authorizationOutcome mapping — replay calls recordAuthorization
-    // with the same status as the original, so the counter increments once per call;
-    // the caller in AuthorizationService only calls recordAuthorization once per authorize())
+    // A single new-operation metric recording contributes one duration and one outcome count.
     // -------------------------------------------------------------------------
 
     @Test

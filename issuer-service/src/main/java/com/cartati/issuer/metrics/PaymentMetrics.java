@@ -22,10 +22,9 @@ import org.springframework.stereotype.Component;
  *       {@code conflict}, {@code invalid_state}, {@code error}</li>
  * </ul>
  *
- * <p>Every public method is called <b>after</b> {@code TransactionTemplate.execute()} returns so
- * that successful-operation metrics are recorded only after the DB transaction has committed.
- * Failed operations are recorded with a specific outcome label; rolled-back transactions are
- * never counted as successful.
+ * <p>Services record successful outcomes only after the operation transaction commits. Successful
+ * idempotent replays record duration after the replay lookup completes, without incrementing the
+ * outcome counter. Failed operations are recorded after their transaction has rolled back.
  */
 @Component
 public class PaymentMetrics {
@@ -65,7 +64,7 @@ public class PaymentMetrics {
     // -------------------------------------------------------------------------
 
     /**
-     * Records a completed authorization (transaction committed or idempotent replay returned).
+     * Records a newly completed authorization after its transaction commits.
      *
      * @param startNanos {@code System.nanoTime()} captured before the TransactionTemplate call
      * @param status     {@code AuthorizationResponse.status()} —
@@ -73,6 +72,11 @@ public class PaymentMetrics {
      */
     public void recordAuthorization(long startNanos, String status) {
         record(OP_AUTHORIZATION, authorizationOutcome(status), startNanos);
+    }
+
+    /** Records only the duration of a successful idempotent authorization replay. */
+    public void recordAuthorizationReplay(long startNanos) {
+        recordDuration(OP_AUTHORIZATION, startNanos);
     }
 
     /**
@@ -89,9 +93,14 @@ public class PaymentMetrics {
     // Capture
     // -------------------------------------------------------------------------
 
-    /** Records a completed capture (new operation committed, or idempotent replay). */
+    /** Records a newly completed capture after its transaction commits. */
     public void recordCapture(long startNanos) {
         record(OP_CAPTURE, OUTCOME_APPROVED, startNanos);
+    }
+
+    /** Records only the duration of a successful idempotent capture replay. */
+    public void recordCaptureReplay(long startNanos) {
+        recordDuration(OP_CAPTURE, startNanos);
     }
 
     /** Records a failed capture (exception escaped the service method). */
@@ -103,9 +112,14 @@ public class PaymentMetrics {
     // Refund
     // -------------------------------------------------------------------------
 
-    /** Records a completed refund (new operation committed, or idempotent replay). */
+    /** Records a newly completed refund after its transaction commits. */
     public void recordRefund(long startNanos) {
         record(OP_REFUND, OUTCOME_APPROVED, startNanos);
+    }
+
+    /** Records only the duration of a successful idempotent refund replay. */
+    public void recordRefundReplay(long startNanos) {
+        recordDuration(OP_REFUND, startNanos);
     }
 
     /** Records a failed refund (exception escaped the service method). */
@@ -118,9 +132,13 @@ public class PaymentMetrics {
     // -------------------------------------------------------------------------
 
     private void record(String operation, String outcome, long startNanos) {
+        recordDuration(operation, startNanos);
+        counter(operation, outcome).increment();
+    }
+
+    private void recordDuration(String operation, long startNanos) {
         long elapsedNanos = System.nanoTime() - startNanos;
         timer(operation).record(elapsedNanos, TimeUnit.NANOSECONDS);
-        counter(operation, outcome).increment();
     }
 
     private Timer timer(String operation) {

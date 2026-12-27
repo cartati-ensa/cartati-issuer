@@ -105,7 +105,7 @@ public class AuthorizationService {
                 // Rejeu idempotent de la demande initiale : ni nouvel OTP, ni reset des essais/du délai,
                 // ni seconde réservation ; on renvoie l'état courant (y compris EN_ATTENTE).
                 AuthorizationResponse replay = original.toResponse();
-                metrics.recordAuthorization(startNanos, replay.status());
+                metrics.recordAuthorizationReplay(startNanos);
                 return replay;
             }
             // Transaction committed: record the outcome after commit.

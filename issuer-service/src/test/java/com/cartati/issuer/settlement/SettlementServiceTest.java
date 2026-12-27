@@ -23,6 +23,7 @@ import com.cartati.issuer.card.CardRepository;
 import com.cartati.issuer.card.CardStatus;
 import com.cartati.issuer.card.CardType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -73,6 +74,9 @@ class SettlementServiceTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     private Account account;
     private Card card;
@@ -208,11 +212,18 @@ class SettlementServiceTest {
     @Test
     void identicalCaptureReplayReturnsStoredResponseWithoutDoubleDebit() {
         UUID transactionId = authorizeTarget();
+        double counterBefore = operationOutcomeCounter("capture");
+        long durationsBefore = operationDurationCount("capture");
 
         OperationResponse first = settlementService.capture(new CaptureRequest(transactionId, 8_000L));
+        assertThat(operationOutcomeCounter("capture")).isEqualTo(counterBefore + 1);
+        assertThat(operationDurationCount("capture")).isEqualTo(durationsBefore + 1);
+
         OperationResponse replay = settlementService.capture(new CaptureRequest(transactionId, 8_000L));
 
         assertThat(replay).isEqualTo(first);
+        assertThat(operationOutcomeCounter("capture")).isEqualTo(counterBefore + 1);
+        assertThat(operationDurationCount("capture")).isEqualTo(durationsBefore + 2);
         assertThat(operationRepository.count()).isEqualTo(1);
         assertThat(balance()).isEqualByComparingTo("920.00");
         assertThat(reservedBalance()).isEqualByComparingTo("100.00");
@@ -277,17 +288,40 @@ class SettlementServiceTest {
         UUID transactionId = authorizeTarget();
         settlementService.capture(new CaptureRequest(transactionId, 8_000L));
         UUID firstOperationId = UUID.randomUUID();
+        double counterBefore = operationOutcomeCounter("refund");
+        long durationsBefore = operationDurationCount("refund");
 
         OperationResponse first = settlementService.refund(new RefundRequest(firstOperationId, transactionId, 3_000L, null));
+        assertThat(operationOutcomeCounter("refund")).isEqualTo(counterBefore + 1);
+        assertThat(operationDurationCount("refund")).isEqualTo(durationsBefore + 1);
         settlementService.refund(new RefundRequest(UUID.randomUUID(), transactionId, 5_000L, null)); // -> REMBOURSEE
 
+        double counterBeforeReplay = operationOutcomeCounter("refund");
+        long durationsBeforeReplay = operationDurationCount("refund");
         OperationResponse replay = settlementService.refund(new RefundRequest(firstOperationId, transactionId, 3_000L, null));
 
         // Le rejeu du premier remboursement garde SON cumul (3 000 / CAPTUREE), pas 8 000 / REMBOURSEE.
         assertThat(replay).isEqualTo(first);
+        assertThat(operationOutcomeCounter("refund")).isEqualTo(counterBeforeReplay);
+        assertThat(operationDurationCount("refund")).isEqualTo(durationsBeforeReplay + 1);
         assertThat(replay.refundedAmountCents()).isEqualTo(3_000L);
         assertThat(replay.transactionStatus()).isEqualTo("CAPTUREE");
         assertThat(balance()).isEqualByComparingTo("1000.00");
+    }
+
+    private double operationOutcomeCounter(String operation) {
+        return meterRegistry.get("cartati_payment_operation_total")
+                .tag("operation", operation)
+                .tag("outcome", "approved")
+                .counter()
+                .count();
+    }
+
+    private long operationDurationCount(String operation) {
+        return meterRegistry.get("cartati_payment_operation_duration_seconds")
+                .tag("operation", operation)
+                .timer()
+                .count();
     }
 
     @Test

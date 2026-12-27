@@ -85,7 +85,7 @@ public class SettlementService {
             Optional<PaymentOperation> preLock = findOperation(OperationType.CAPTURE, request.transactionId());
             if (preLock.isPresent()) {
                 OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-                metrics.recordCapture(startNanos);
+                metrics.recordCaptureReplay(startNanos);
                 return response;
             }
             OperationResponse response;
@@ -94,8 +94,10 @@ public class SettlementService {
             } catch (DataIntegrityViolationException exception) {
                 response = resolveAfterIntegrityViolation(
                         OperationType.CAPTURE, request.transactionId(), fingerprint, request.transactionId(), exception);
+                metrics.recordCaptureReplay(startNanos);
+                return response;
             }
-            // Transaction committed (or integrity-violation replay resolved): record after commit.
+            // Transaction committed: record the new operation after commit.
             metrics.recordCapture(startNanos);
             return response;
         } catch (RuntimeException ex) {
@@ -111,7 +113,7 @@ public class SettlementService {
             Optional<PaymentOperation> preLock = findOperation(OperationType.REFUND, request.operationId());
             if (preLock.isPresent()) {
                 OperationResponse response = replayOrConflict(preLock.get(), fingerprint, request.transactionId());
-                metrics.recordRefund(startNanos);
+                metrics.recordRefundReplay(startNanos);
                 return response;
             }
             OperationResponse response;
@@ -120,8 +122,10 @@ public class SettlementService {
             } catch (DataIntegrityViolationException exception) {
                 response = resolveAfterIntegrityViolation(
                         OperationType.REFUND, request.operationId(), fingerprint, request.transactionId(), exception);
+                metrics.recordRefundReplay(startNanos);
+                return response;
             }
-            // Transaction committed (or integrity-violation replay resolved): record after commit.
+            // Transaction committed: record the new operation after commit.
             metrics.recordRefund(startNanos);
             return response;
         } catch (RuntimeException ex) {
