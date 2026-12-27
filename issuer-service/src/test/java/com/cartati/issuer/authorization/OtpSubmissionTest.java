@@ -2,7 +2,11 @@ package com.cartati.issuer.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
+import com.cartati.issuer.card.CardIssuanceService;
+import com.cartati.issuer.card.IssueCardRequest;
+import com.cartati.issuer.card.IssuedCardResponse;
+import com.cartati.issuer.card.PrepaidTopUpService;
+import com.cartati.issuer.card.PrepaidTopUpRequest;
 import com.cartati.issuer.account.Account;
 import com.cartati.issuer.account.AccountRepository;
 import com.cartati.issuer.account.AccountStatus;
@@ -52,6 +56,13 @@ class OtpSubmissionTest {
     @Autowired private OtpService otpService;
     @Autowired private OtpExpirationSweeper sweeper;
     @Autowired private MutableClock clock;
+    @Autowired
+    private CardIssuanceService issuanceService;
+
+    @Autowired
+    private PrepaidTopUpService topUpService;
+
+    private String prepaidToken;
 
     private Account account;
     private Card card;
@@ -305,5 +316,174 @@ class OtpSubmissionTest {
         assertThat(state.status()).isEqualTo("EN_ATTENTE");
         assertThat(state.otpRequired()).isTrue();
         assertThat(state.otpExpiresAt()).isNotNull();
+    }
+    private UUID startPrepaidOtp() {
+
+        IssuedCardResponse issued =
+                issuanceService.issueCard(
+                        new IssueCardRequest(
+                                account.getAccountNumber(),
+                                CardType.PREPAID,
+                                50_000L,
+                                300_000L));
+
+        prepaidToken = issued.cardToken();
+
+        // Recharge de 80 MAD
+        topUpService.topUp(
+                prepaidToken,
+                OWNER,
+                new PrepaidTopUpRequest(
+                        UUID.randomUUID(), 8_000L));
+
+        UUID transactionId = UUID.randomUUID();
+
+        // Paiement en ligne de 50 MAD
+        AuthorizationRequest request =
+                new AuthorizationRequest(
+                        transactionId,
+                        issued.pan(),
+                        issued.expiryMonth(),
+                        issued.expiryYear(),
+                        issued.cvv(),
+                        5_000L,
+                        "MAD",
+                        AuthorizationChannel.ECOMMERCE,
+                        "M-OTP",
+                        "MA",
+                        clock.instant());
+
+        AuthorizationResponse response =
+                authorizationService.authorize(request);
+
+        assertThat(response.status())
+                .isEqualTo("EN_ATTENTE");
+
+        assertThat(response.otpRequired()).isTrue();
+
+        assertThat(reloadPrepaid().getPrepaidReservedBalance())
+                .isEqualByComparingTo("50.00");
+
+        assertThat(reserved()).isZero();
+
+        return transactionId;
+    }
+
+    private Card reloadPrepaid() {
+
+        return cardRepository.findByCardToken(prepaidToken)
+                .orElseThrow();
+    }
+    @Test
+    void prepaidValidOtpShouldKeepReservation() {
+
+        UUID transactionId = startPrepaidOtp();
+
+        AuthorizationResponse response =
+                authorizationService.submitOtp(
+                        transactionId,
+                        currentOtp(transactionId));
+
+        assertThat(response.status())
+                .isEqualTo("AUTORISEE");
+
+        Card saved = reloadPrepaid();
+
+        assertThat(saved.getPrepaidBalance())
+                .isEqualByComparingTo("80.00");
+
+        assertThat(saved.getPrepaidReservedBalance())
+                .isEqualByComparingTo("50.00");
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("30.00");
+
+        assertThat(reserved()).isZero();
+    }
+    @Test
+    void prepaidWrongOtpShouldReleaseReservation() {
+
+        UUID transactionId = startPrepaidOtp();
+
+        String badOtp = wrong(currentOtp(transactionId));
+
+        authorizationService.submitOtp(transactionId, badOtp);
+        authorizationService.submitOtp(transactionId, badOtp);
+
+        AuthorizationResponse response =
+                authorizationService.submitOtp(
+                        transactionId, badOtp);
+
+        assertThat(response.status())
+                .isEqualTo("REFUSEE");
+
+        assertThat(response.declineCode())
+                .isEqualTo("OTP_INVALIDE");
+
+        Card saved = reloadPrepaid();
+
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("80.00");
+
+        assertThat(reserved()).isZero();
+    }
+    @Test
+    void prepaidExpiredOtpShouldReleaseReservation() {
+
+        UUID transactionId = startPrepaidOtp();
+
+        clock.advance(Duration.ofMinutes(6));
+
+        authorizationService.expireDueOtp(transactionId);
+
+        Card saved = reloadPrepaid();
+
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("80.00");
+
+        assertThat(reserved()).isZero();
+
+        assertThat(authorizationService
+                .getState(transactionId).status())
+                .isEqualTo("REFUSEE");
+    }
+    @Test
+    void prepaidTopUpDuringOtpShouldBePreserved() {
+
+        UUID transactionId = startPrepaidOtp();
+
+        // Recharge supplémentaire de 10 MAD
+        topUpService.topUp(
+                prepaidToken,
+                OWNER,
+                new PrepaidTopUpRequest(
+                        UUID.randomUUID(), 1_000L));
+
+        clock.advance(Duration.ofMinutes(6));
+
+        authorizationService.expireDueOtp(transactionId);
+
+        Card saved = reloadPrepaid();
+
+        assertThat(saved.getPrepaidBalance())
+                .isEqualByComparingTo("90.00");
+
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+
+        assertThat(saved.getAvailablePrepaidBalance())
+                .isEqualByComparingTo("90.00");
+
+        Account reloaded = accountRepository
+                .findById(account.getId())
+                .orElseThrow();
+
+        assertThat(reloaded.getBalance())
+                .isEqualByComparingTo("10.00");
+
+        assertThat(reloaded.getReservedBalance()).isZero();
     }
 }

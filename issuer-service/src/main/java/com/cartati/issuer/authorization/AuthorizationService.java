@@ -19,7 +19,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.LockModeType;
 @Service
 public class AuthorizationService {
 
@@ -35,7 +37,8 @@ public class AuthorizationService {
     private final PaymentOperationRepository operationRepository;
     private final TransactionIdLock transactionIdLock;
     private final TransactionTemplate transactionTemplate;
-
+    @PersistenceContext
+    private EntityManager entityManager;
     public AuthorizationService(
             AuthorizationProcessor processor,
             AuthorizationRecordRepository recordRepository,
@@ -149,6 +152,10 @@ public class AuthorizationService {
     private AuthorizationResponse confirmAfterOtp(AuthorizationRecord record) {
         Card card = record.getCard();
         Card lockedCard = card == null ? null : cardRepository.findByIdForUpdate(card.getId()).orElse(null);
+        // CFL-52 : actualiser les données après acquisition du verrou
+        if (lockedCard != null) {
+            entityManager.refresh(lockedCard);
+        }
         Account account = lockedCard == null
                 ? null
                 : accountRepository.findByIdForUpdate(lockedCard.getAccount().getId()).orElse(null);
@@ -289,14 +296,42 @@ public class AuthorizationService {
         return record.toResponse();
     }
 
-    /** Libère la réservation exactement une fois (sur la transition unique EN_ATTENTE -> REFUSEE). */
+    /**
+     * CFL-48 / CFL-52 : libération de la réservation
+     * selon le modèle de financement.
+     */
     private void releaseReservation(AuthorizationRecord record) {
+
         Card card = record.getCard();
+
         if (card == null) {
             return;
         }
-        accountRepository.findByIdForUpdate(card.getAccount().getId()).ifPresent(account -> {
-            account.setReservedBalance(account.getReservedBalance().subtract(record.getAmount()));
+
+        // CFL-52 : carte prépayée
+        if (card.isPrepaid()) {
+
+            // Relire les données actuelles sous verrou
+            entityManager.refresh(
+                    card,
+                    LockModeType.PESSIMISTIC_WRITE);
+
+            card.releasePrepaidReservation(
+                    record.getAmount());
+
+            cardRepository.save(card);
+
+            return;
+        }
+
+        // CFL-48 : cartes classiques et virtuelles
+        accountRepository.findByIdForUpdate(
+                card.getAccount().getId()).ifPresent(account -> {
+
+            account.setReservedBalance(
+                    account.getReservedBalance()
+                            .subtract(record.getAmount()));
+
             accountRepository.save(account);
         });
     }

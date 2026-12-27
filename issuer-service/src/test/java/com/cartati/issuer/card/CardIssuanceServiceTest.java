@@ -13,7 +13,6 @@ import com.cartati.issuer.account.AccountStatus;
 import com.cartati.issuer.exception.AccountNotActiveException;
 import com.cartati.issuer.exception.AccountNotFoundException;
 import com.cartati.issuer.exception.InvalidLimitsException;
-import com.cartati.issuer.exception.UnsupportedCardTypeException;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -159,8 +158,57 @@ class CardIssuanceServiceTest {
     }
 
     @Test
-    void issueCard_cartePrepayee_estRefuseePourLinstant() {
-        IssueCardRequest request = new IssueCardRequest("ACC-TEST-001", CardType.PREPAID, 50_000L, 300_000L);
-        assertThrows(UnsupportedCardTypeException.class, () -> service.issueCard(request));
+    void issueCard_cartePrepayee_estEmiseAvecSoldeNul() {
+
+        IssueCardRequest request = new IssueCardRequest(
+                "ACC-TEST-001",
+                CardType.PREPAID,
+                50_000L,
+                300_000L);
+
+        IssuedCardResponse response = service.issueCard(request);
+
+        cardRepository.flush();
+
+        Card saved = cardRepository
+                .findByCardToken(response.cardToken())
+                .orElseThrow();
+
+        // Vérification du type et du statut
+        assertEquals(CardType.PREPAID, response.cardType());
+        assertEquals(CardStatus.ACTIVE, response.status());
+        assertTrue(saved.isPrepaid());
+
+        // Vérification des soldes
+        assertThat(saved.getPrepaidBalance()).isZero();
+        assertThat(saved.getPrepaidReservedBalance()).isZero();
+        assertThat(saved.getAvailablePrepaidBalance()).isZero();
+
+        // Niveau initial
+        assertEquals(PrepaidLevel.ANONYMOUS,
+                saved.getPrepaidLevel());
+
+        // Vérification du PAN
+        assertTrue(CardNumberGenerator.isValid(response.pan()));
+
+        // L'émission ne débite pas le compte bancaire
+        assertThat(activeAccount.getBalance())
+                .isEqualByComparingTo("1000.00");
+        assertThat(activeAccount.getReservedBalance()).isZero();
+    }
+    @Test
+    void issueCard_carteDebit_nePossedePasDeSoldePrepaye() {
+
+        IssuedCardResponse response =
+                service.issueCard(debitRequest());
+
+        Card saved = cardRepository
+                .findByCardToken(response.cardToken())
+                .orElseThrow();
+
+        assertFalse(saved.isPrepaid());
+        assertThat(saved.getPrepaidBalance()).isNull();
+        assertThat(saved.getPrepaidReservedBalance()).isNull();
+        assertThat(saved.getPrepaidLevel()).isNull();
     }
 }

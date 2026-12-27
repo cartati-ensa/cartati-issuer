@@ -66,6 +66,10 @@ cartati:
       max-attempts: 3
     # CFL-53 : carte virtuelle temporaire. Variante durée courte (pas d'usage unique) ; durée
     # configurable, validée strictement positive au démarrage. Défaut 2 h.
+    # CFL-52 : plafonds de solde des cartes prépayées
+    prepaid:
+      anonymous-max-balance-cents: ${PREPAID_ANONYMOUS_MAX_CENTS:200000}
+      verified-max-balance-cents: ${PREPAID_VERIFIED_MAX_CENTS:2000000}
     virtual-card:
       validity: 2h
     reconciliation:

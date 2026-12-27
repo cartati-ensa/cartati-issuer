@@ -16,6 +16,9 @@ import java.security.SecureRandom;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import com.cartati.issuer.card.CardStatus;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /** CFL-46 : gestion minimale des comptes par le personnel de la banque. */
 @Service
@@ -76,10 +79,43 @@ public class AccountService {
     }
 
     @Transactional
-    public AccountResponse linkOwner(String accountNumber, LinkOwnerRequest request) {
-        Account account = load(accountNumber);
-        account.setOwnerUserId(request.ownerUserId());
-        log.info("Compte rattaché à un porteur : accountId={}", account.getId());
+    public AccountResponse linkOwner(
+            String accountNumber,
+            LinkOwnerRequest request) {
+
+        Account account = accountRepository
+                .findByAccountNumberForUpdate(accountNumber)
+                .orElseThrow(() ->
+                        new AccountNotFoundException(accountNumber));
+
+        UUID currentOwner = account.getOwnerUserId();
+        UUID newOwner = request.ownerUserId();
+
+        // CFL-52 : protection des cartes prépayées
+        if (currentOwner != null
+                && !currentOwner.equals(newOwner)) {
+
+            boolean hasPrepaidCard = cardRepository
+                    .findAllByAccount_Id(account.getId())
+                    .stream()
+                    .anyMatch(card ->
+                            card.isPrepaid()
+                                    && card.getStatus() != CardStatus.CANCELLED);
+
+            if (hasPrepaidCard) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Impossible de changer le propriétaire "
+                                + "tant qu'une carte prépayée "
+                                + "n'est pas clôturée");
+            }
+        }
+
+        account.setOwnerUserId(newOwner);
+
+        log.info("Compte rattaché à un porteur accountId={}",
+                account.getId());
+
         return AccountResponse.from(account);
     }
 
