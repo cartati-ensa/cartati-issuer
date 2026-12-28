@@ -14,6 +14,8 @@ import com.cartati.issuer.authorization.AuthorizationService;
 import com.cartati.issuer.authorization.IdempotencyConflictException;
 import com.cartati.issuer.authorization.InvalidTransactionStateException;
 import com.cartati.issuer.authorization.TransactionNotFoundException;
+import com.cartati.issuer.security.JwtProperties;
+import com.cartati.issuer.security.SecurityConfig;
 import com.cartati.issuer.settlement.AmountExceededException;
 import com.cartati.issuer.settlement.CaptureController;
 import com.cartati.issuer.settlement.OperationResponse;
@@ -58,7 +60,8 @@ import org.springframework.test.web.servlet.ResultMatcher;
 @WebMvcTest({AuthorizationController.class, CaptureController.class, RefundController.class,
         ReversalController.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import(AuthorizationContractBase.ContractResponseGuards.class)
+// CFL-76 : sans la vraie configuration, Spring Security demanderait un mot de passe au switch
+@Import({AuthorizationContractBase.ContractResponseGuards.class, SecurityConfig.class, JwtProperties.class})
 public abstract class AuthorizationContractBase {
 
     private static final UUID APPROVED_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");

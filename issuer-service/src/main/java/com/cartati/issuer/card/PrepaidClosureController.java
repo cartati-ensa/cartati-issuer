@@ -1,16 +1,14 @@
 package com.cartati.issuer.card;
 
-import com.cartati.issuer.security.JwtValidator;
+import com.cartati.issuer.security.CurrentUserId;
 
 import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,26 +20,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class PrepaidClosureController {
 
     private final PrepaidClosureService closureService;
-    private final JwtValidator jwtValidator;
 
     public PrepaidClosureController(
-            PrepaidClosureService closureService,
-            JwtValidator jwtValidator) {
+            PrepaidClosureService closureService) {
 
         this.closureService = closureService;
-        this.jwtValidator = jwtValidator;
     }
 
     @PostMapping("/{cardToken}/close")
     public ResponseEntity<Map<String, String>> closeCard(
             @PathVariable("cardToken") String cardToken,
-            @RequestHeader(
-                    value = HttpHeaders.AUTHORIZATION,
-                    required = false)
-            String authorization) {
-
-        // Validation du JWT et du rôle CLIENT
-        UUID userId = jwtValidator.validateClient(authorization);
+            @CurrentUserId UUID userId) {
 
         // Clôture et restitution du solde
         CardStatus status = closureService.close(

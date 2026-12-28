@@ -1,10 +1,11 @@
 
 package com.cartati.issuer.card;
 
-import com.cartati.issuer.security.JwtValidator;
+import com.cartati.issuer.security.SignedInUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,11 +20,9 @@ class CardBlockingControllerTest {
 
     private MockMvc mockMvc;
     private CardBlockingService service;
-    private JwtValidator jwtValidator;
     private UUID userId;
 
     private static final String TOKEN = "TEST_CARD_TOKEN";
-    private static final String JWT = "Bearer test-token";
     private static final String URL =
             "/api/issuer/cards/" + TOKEN + "/block";
 
@@ -31,25 +30,26 @@ class CardBlockingControllerTest {
     void setUp() {
 
         service = mock(CardBlockingService.class);
-        jwtValidator = mock(JwtValidator.class);
         userId = UUID.randomUUID();
 
         mockMvc = MockMvcBuilders.standaloneSetup(
-                new CardBlockingController(service, jwtValidator)
-        ).build();
+                new CardBlockingController(service)
+        ).setCustomArgumentResolvers(new SignedInUser(userId)).build();
+    }
+
+    /** Les refus 401 et 403 sont vérifiés avec le vrai Spring Security dans IssuerSecurityTest. */
+    private TestingAuthenticationToken signedIn(String role) {
+        return new TestingAuthenticationToken(userId, null, "ROLE_" + role);
     }
 
     @Test
     void shouldBlockCardSuccessfully() throws Exception {
 
-        when(jwtValidator.validateClient(JWT))
-                .thenReturn(userId);
-
         when(service.blockForLoss(TOKEN, userId))
                 .thenReturn(CardStatus.BLOCKED);
 
         mockMvc.perform(post(URL)
-                        .header("Authorization", JWT))
+                        .principal(signedIn("CLIENT")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("BLOCKED"))
                 .andExpect(jsonPath("$.cardToken").value(TOKEN));
@@ -58,68 +58,34 @@ class CardBlockingControllerTest {
     }
 
     @Test
-    void shouldRejectMissingJwt() throws Exception {
-
-        when(jwtValidator.validateClient(null))
-                .thenThrow(new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED));
-
-        mockMvc.perform(post(URL))
-                .andExpect(status().isUnauthorized());
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void shouldRejectUnauthorizedRole() throws Exception {
-
-        when(jwtValidator.validateClient(JWT))
-                .thenThrow(new ResponseStatusException(
-                        HttpStatus.FORBIDDEN));
-
-        mockMvc.perform(post(URL)
-                        .header("Authorization", JWT))
-                .andExpect(status().isForbidden());
-
-        verifyNoInteractions(service);
-    }
-
-    @Test
     void shouldRejectUnknownCard() throws Exception {
-
-        when(jwtValidator.validateClient(JWT))
-                .thenReturn(userId);
 
         when(service.blockForLoss(TOKEN, userId))
                 .thenThrow(new ResponseStatusException(
                         HttpStatus.NOT_FOUND));
 
         mockMvc.perform(post(URL)
-                        .header("Authorization", JWT))
+                        .principal(signedIn("CLIENT")))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void shouldRejectInvalidCardStatus() throws Exception {
 
-        when(jwtValidator.validateClient(JWT))
-                .thenReturn(userId);
-
         when(service.blockForLoss(TOKEN, userId))
                 .thenThrow(new ResponseStatusException(
                         HttpStatus.CONFLICT));
 
         mockMvc.perform(post(URL)
-                        .header("Authorization", JWT))
+                        .principal(signedIn("CLIENT")))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void staffBlocksWithoutTheOwnerCheck() throws Exception {
-        when(jwtValidator.staffId(JWT)).thenReturn(java.util.Optional.of(userId));
         when(service.blockAtAgency(TOKEN, userId)).thenReturn(CardStatus.BLOCKED);
 
-        mockMvc.perform(post(URL).header("Authorization", JWT))
+        mockMvc.perform(post(URL).principal(signedIn("AGENT")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("BLOCKED"));
 
