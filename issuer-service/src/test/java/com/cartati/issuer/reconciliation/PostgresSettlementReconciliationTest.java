@@ -17,6 +17,7 @@ import com.cartati.issuer.settlement.PaymentOperation;
 import com.cartati.issuer.settlement.PaymentOperationRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -162,6 +163,30 @@ class PostgresSettlementReconciliationTest {
         assertThat(file.getMatchingCount()).isEqualTo(3);
         assertThat(file.getDiscrepancyCount()).isZero();
         assertThat(file.isLatestValid()).isTrue();
+    }
+
+    /** Vu sur la VM : avec une date, PostgreSQL répondait par une erreur (H2 ne la montre pas). */
+    @Test
+    void theListIsFilteredByDateAndIssuerOrNotAtAll() {
+        for (String day : List.of("2026-12-13", "2026-12-14")) {
+            reconciliationService.process(
+                    "CARTATI_SETTLEMENT_issuer-service_" + day.replace("-", "") + "_001.csv",
+                    settlementCsv(UUID.randomUUID(), day, "issuer-service", 1, List.of()),
+                    "MANUAL",
+                    null);
+        }
+        LocalDate day = LocalDate.parse("2026-12-14");
+
+        assertThat(found("issuer-service", day)).containsExactly(day);
+        assertThat(found(null, day)).containsExactly(day);
+        assertThat(found("issuer-service", null)).containsExactly(day, day.minusDays(1));
+        assertThat(found(null, null)).containsExactly(day, day.minusDays(1));
+        assertThat(found("autre-banque", day)).isEmpty();
+    }
+
+    private List<LocalDate> found(String issuerId, LocalDate settlementDate) {
+        return fileRepository.search(issuerId, settlementDate, PageRequest.of(0, 20))
+                .map(ReconciliationFile::getSettlementDate).getContent();
     }
 
     @Test
