@@ -47,6 +47,8 @@ management:
     enable:
       # Tâche des OTP expirés (chaque minute) : pas de trace, elle noierait les paiements
       tasks.scheduled.execution: false
+      # CFL-76 : une trace montre le parcours du paiement, pas chaque étape interne de Spring Security
+      spring.security: false
 
 logging:
   pattern:

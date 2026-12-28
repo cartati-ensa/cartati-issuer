@@ -1,13 +1,12 @@
 package com.cartati.issuer.card;
 
-import com.cartati.issuer.security.JwtValidator;
+import com.cartati.issuer.security.CurrentUserId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,14 +15,11 @@ import org.springframework.web.bind.annotation.*;
 public class PrepaidLevelController {
 
     private final PrepaidLevelService levelService;
-    private final JwtValidator jwtValidator;
 
     public PrepaidLevelController(
-            PrepaidLevelService levelService,
-            JwtValidator jwtValidator) {
+            PrepaidLevelService levelService) {
 
         this.levelService = levelService;
-        this.jwtValidator = jwtValidator;
     }
 
     public record VerificationRequest(
@@ -36,15 +32,9 @@ public class PrepaidLevelController {
 
             @PathVariable("cardToken") String cardToken,
 
-            @RequestHeader(
-                    value = HttpHeaders.AUTHORIZATION,
-                    required = false)
-            String authorization,
+            @CurrentUserId UUID staffId,
 
             @Valid @RequestBody VerificationRequest request) {
-
-        UUID staffId =
-                jwtValidator.validateStaff(authorization);
 
         PrepaidLevel level = levelService.verify(
                 cardToken,

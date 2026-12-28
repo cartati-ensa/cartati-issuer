@@ -1,15 +1,13 @@
 package com.cartati.issuer.card;
 
-import com.cartati.issuer.security.JwtValidator;
+import com.cartati.issuer.security.CurrentUserId;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,18 +22,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class VirtualCardController {
 
     private final VirtualCardService virtualCardService;
-    private final JwtValidator jwtValidator;
 
-    public VirtualCardController(VirtualCardService virtualCardService, JwtValidator jwtValidator) {
+    public VirtualCardController(VirtualCardService virtualCardService) {
         this.virtualCardService = virtualCardService;
-        this.jwtValidator = jwtValidator;
     }
 
     @PostMapping
     public ResponseEntity<VirtualCardResponse> createVirtualCard(
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @CurrentUserId UUID ownerUserId,
             @Valid @RequestBody CreateVirtualCardRequest request) {
-        UUID ownerUserId = jwtValidator.validateClient(authorization);
         VirtualCardResponse response = virtualCardService.create(request, ownerUserId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
