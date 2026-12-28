@@ -18,11 +18,15 @@ public interface ReconciliationFileRepository extends JpaRepository<Reconciliati
             String issuerId,
             LocalDate settlementDate);
 
+    /**
+     * Les deux filtres sont facultatifs. Pas de « :settlementDate is null » : PostgreSQL ne peut pas deviner le type
+     * d'une date écrite ainsi et répond par une erreur, ce que H2 ne montre pas.
+     */
     @Query("""
             select file
             from ReconciliationFile file
             where (:issuerId is null or file.issuerId = :issuerId)
-              and (:settlementDate is null or file.settlementDate = :settlementDate)
+              and file.settlementDate = coalesce(:settlementDate, file.settlementDate)
             order by file.settlementDate desc, file.sequenceNumber desc
             """)
     Page<ReconciliationFile> search(
