@@ -61,9 +61,18 @@ npm run build:mobile     # build Angular « mobile » : base href ./, API = Gate
 npx cap sync             # copie dist/cardholder-mobile/browser vers la plateforme native + met à jour les plugins
 ```
 
-- Plateforme préparée : **Android** (`android/`). Compiler l'APK et l'essayer sur un téléphone exige
-  Android SDK / Android Studio, non installés ici. Trois étapes distinctes à ne pas confondre :
-  `cap sync` (copie des assets web) ≠ compilation native (`./gradlew` / Android Studio) ≠ essai sur appareil.
+- Plateforme : **Android** (`android/`). Pour créer l'APK, sans Android Studio, il faut **Java 17** (Gradle 8.2.1 ne
+  démarre pas avec Java 21) et le SDK Android 34 (`platform-tools`, `platforms;android-34`, `build-tools;34.0.0`) :
+
+  ```bash
+  export JAVA_HOME=$(/usr/libexec/java_home -v 17)      # macOS
+  export ANDROID_HOME=~/Library/Android/sdk
+  cd android && ./gradlew assembleDebug                 # après build:mobile et cap sync
+  ```
+
+  Résultat : `android/app/build/outputs/apk/debug/app-debug.apk`. Cet APK de test n'est pas versionné.
+- **Vérifié le 29/12/2026 sur un téléphone Android** : connexion à la Gateway de la VM, ajout d'une carte de test au
+  téléphone, puis QR lu par le terminal du commerçant, paiement de 20 MAD accepté.
 - **Configuration API centralisée** : `src/environments/environment.ts` (web, chemins relatifs `/api/...`
   routés par le Nginx de la VM) et `environment.mobile.ts` (Gateway HTTPS `https://cartati-ensa.duckdns.org`),
   injectée par le token `API_BASE_URL`. L'`auth/auth.interceptor` n'attache le JWT qu'aux appels de la
