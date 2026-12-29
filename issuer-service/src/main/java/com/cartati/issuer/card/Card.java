@@ -137,6 +137,10 @@ public class Card {
     @Column(name = "merchant_restriction", length = 32)
     private String merchantRestriction;
 
+    /** CFL-55 : token du portefeuille mobile, sans valeur seul. Null si la carte n'est pas sur le téléphone. */
+    @Column(name = "wallet_token", length = 64)
+    private String walletToken;
+
     @NotNull
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -325,6 +329,10 @@ public class Card {
 
     public void setMerchantRestriction(String merchantRestriction) {
         this.merchantRestriction = merchantRestriction;
+    }
+
+    public String getWalletToken() {
+        return walletToken;
     }
 
     /** CFL-53 : une carte virtuelle temporaire porte un instant d'expiration dédié. */

@@ -1,7 +1,7 @@
 # cardholder-front
 
 **Atlas Banque**, application porteur (Angular 18) : solde, cartes et plafonds, paiements, blocage (CFL-54), et code de
-confirmation des paiements en ligne (CFL-48). Cartes virtuelles : CFL-55.
+confirmation des paiements en ligne (CFL-48). Cartes virtuelles et paiement par QR code : CFL-55.
 
 ```bash
 npm ci
@@ -71,8 +71,6 @@ npx cap sync             # copie dist/cardholder-mobile/browser vers la platefor
   absolue (mobile).
 - Le build web `/banque/` et l'espace Agence (CFL-72) sont **inchangés** : Ionic n'existe que dans le
   chemin de build mobile (`main.mobile.ts` / `app.config.mobile.ts`), jamais dans le bundle web.
-- **QR de paiement** : `wallet/payment-qr.component.ts` encode uniquement `token` + `cryptogram`
-  (canal MOBILE_WALLET), jamais PAN, CVV, OTP ni JWT. La source réelle du token/cryptogramme dépend de
-  **CFL-45** (service de tokenisation, B) et **CFL-55** (portefeuille porteur), non publiées à ce jour :
-  le composant n'est branché à aucune route et n'est vérifié que par des fixtures de test. Aucun faux QR
-  dans le parcours.
+- **QR de paiement** (CFL-55) : `wallet/phone-dialog.component.ts` ajoute la carte au téléphone, puis affiche
+  `CARTATI1:<token>:<cryptogram>` (format : `cartati-acquirer/docs/qr-portefeuille.md`). Jamais de numéro de carte dans
+  le QR, et rien n'est gardé sur le téléphone. Un nouveau code est demandé à chaque affichage.

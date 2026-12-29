@@ -1,18 +1,9 @@
-/**
- * Charge utile d'un QR de paiement mobile — canal MOBILE_WALLET du contrat A→B : un token de carte
- * et son cryptogramme à usage unique (anti-rejeu), jamais le PAN, le CVV, l'OTP ni le JWT.
- *
- * Émise par le service de tokenisation (CFL-45, B — « À faire ») et exposée au porteur par CFL-55
- * (« À faire »). Aucune API d'émission n'est publiée à ce jour : ce modèle décrit la forme attendue
- * pour le composant d'affichage, il n'invente pas de données de paiement.
- */
-export interface WalletPaymentCode {
-  /** Référence tokenisée de la carte (jamais le PAN). */
+/** CFL-55 : un code de paiement. Il sert une seule fois, pendant 2 minutes. Aucun numéro de carte ici. */
+export interface WalletCode {
   token: string;
-  /** Cryptogramme à usage unique lié à ce paiement (anti-rejeu). */
   cryptogram: string;
-  /** Devise ISO (ex. « MAD ») — affichage seulement, hors QR. */
-  currency?: string;
-  /** Fin de validité ISO 8601 UTC — affichage seulement, hors QR. */
-  expiresAt?: string;
+  expiresAt: string;
 }
+
+/** Ce que lit le terminal du commerçant (cartati-acquirer/docs/qr-portefeuille.md). */
+export const qrText = ({ token, cryptogram }: WalletCode): string => `CARTATI1:${token}:${cryptogram}`;

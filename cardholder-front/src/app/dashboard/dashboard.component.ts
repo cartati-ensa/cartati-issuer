@@ -1,28 +1,26 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { BankCardComponent } from '../cards/bank-card.component';
 import { PaymentCodesComponent } from '../codes/payment-codes.component';
-import { CardholderAccount, CardholderCard, CardholderOperation } from '../models/cardholder.model';
+import { CardholderAccount, CardholderCard, CardholderOperation, VirtualCard } from '../models/cardholder.model';
 import { CardholderService } from '../services/cardholder.service';
 import { PrepaidDialogComponent } from '../prepaid/prepaid-dialog.component';
 import { ReserveComponent } from '../prepaid/reserve.component';
+import { DECLINE_LABELS } from '../shared/labels';
 import { LandscapeComponent, Summit } from '../shared/landscape.component';
 import { money, shortPan } from '../shared/money';
 import { moroccanHour, skyAt } from '../shared/sky';
+import { timeLeft } from '../virtual/desert';
+import { SHOP, VirtualDialogComponent } from '../virtual/virtual-dialog.component';
+import { PhoneDialogComponent } from '../wallet/phone-dialog.component';
 
 const STATUS_LABELS: Record<string, string> = {
   EN_ATTENTE: 'En attente du code', AUTORISEE: 'En cours', REFUSEE: 'Refusé', ANNULEE: 'Annulé',
   CAPTUREE: 'Payé', REMBOURSEE: 'Remboursé'
-};
-
-const DECLINE_LABELS: Record<string, string> = {
-  SOLDE_INSUFFISANT: 'solde insuffisant', CARTE_BLOQUEE: 'carte bloquée', CARTE_EXPIREE: 'carte expirée',
-  PLAFOND_DEPASSE: 'plafond dépassé', OTP_INVALIDE: 'code invalide ou expiré',
-  SUSPICION_FRAUDE: 'paiement jugé suspect', BANQUE_INDISPONIBLE: 'banque indisponible'
 };
 
 const SPENT = new Set(['AUTORISEE', 'CAPTUREE', 'REMBOURSEE']);
@@ -40,7 +38,10 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Casablanca
   selector: 'app-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LandscapeComponent, BankCardComponent, PaymentCodesComponent, PrepaidDialogComponent, ReserveComponent],
+  imports: [
+    LandscapeComponent, BankCardComponent, PaymentCodesComponent, PrepaidDialogComponent, ReserveComponent,
+    VirtualDialogComponent, PhoneDialogComponent
+  ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
@@ -62,7 +63,11 @@ export class DashboardComponent implements OnInit {
   readonly toBlock = signal<CardholderCard | null>(null);
   readonly blocking = signal(false);
   readonly prepaidAction = signal<{ card: CardholderCard; mode: 'top-up' | 'close' } | null>(null);
+  readonly creatingVirtual = signal(false);
+  readonly onPhone = signal<CardholderCard | null>(null);
   readonly selected = signal<number | null>(null);
+  /** Avance toutes les 15 s : le soleil des cartes virtuelles descend, puis elles disparaissent. */
+  protected readonly now = signal(Date.now());
 
   protected readonly sky = skyAt(moroccanHour(new Date()));
   protected readonly money = money;
@@ -82,9 +87,9 @@ export class DashboardComponent implements OnInit {
 
   protected readonly prepaidCount = computed(() => this.cards().filter(({ prepaid }) => (prepaid?.balanceCents ?? 0) > 0).length);
 
-  /** Les cartes utilisables d'abord. */
+  /** Les cartes utilisables d'abord. Une carte virtuelle expirée ne sert plus à rien : on la retire. */
   protected readonly sortedCards = computed(() =>
-    [...this.cards()].sort((a, b) => Number(b.status === 'ACTIVE') - Number(a.status === 'ACTIVE'))
+    this.cards().filter(({ virtualCard }) => !virtualCard || Date.parse(virtualCard.expiresAt) > this.now()).sort((a, b) => Number(b.status === 'ACTIVE') - Number(a.status === 'ACTIVE'))
   );
 
   /** Les derniers paiements réussis, du plus ancien au plus récent : ils dessinent la montagne. */
@@ -117,6 +122,11 @@ export class DashboardComponent implements OnInit {
     }
     return groups;
   });
+
+  constructor() {
+    const tick = setInterval(() => this.now.set(Date.now()), 15_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
+  }
 
   ngOnInit(): void {
     this.loadAll();
@@ -176,6 +186,20 @@ export class DashboardComponent implements OnInit {
     this.loadAll();
   }
 
+  virtualClosed(created: boolean): void {
+    this.creatingVirtual.set(false);
+    if (created) {
+      this.loadAll();
+    }
+  }
+
+  phoneClosed(changed: boolean): void {
+    this.onPhone.set(null);
+    if (changed) {
+      this.loadAll();
+    }
+  }
+
   askBlock(card: CardholderCard): void {
     this.toBlock.set(card);
     this.cardError.set('');
@@ -214,6 +238,12 @@ export class DashboardComponent implements OnInit {
 
   protected availableOn(account: CardholderAccount): number {
     return account.balanceCents - account.reservedBalanceCents;
+  }
+
+  protected virtualLimits({ expiresAt, maxAmountCents, merchantId }: VirtualCard): string {
+    const where = merchantId === null ? '' : merchantId === SHOP.merchantId
+      ? `, seulement au ${SHOP.name}` : ', chez un seul commerçant';
+    return `Elle vit ${timeLeft(expiresAt, this.now())} et peut payer ${money(maxAmountCents)} en tout${where}.`;
   }
 
   protected limit(cents: number | null): string {

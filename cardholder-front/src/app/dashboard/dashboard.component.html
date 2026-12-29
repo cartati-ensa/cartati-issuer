@@ -45,7 +45,12 @@
       <ul class="wallet">
         @for (card of sortedCards(); track card.cardToken) {
           <li>
-            <app-bank-card [card]="card" />
+            <app-bank-card [card]="card" [now]="now()" />
+            @if (card.status === 'ACTIVE' && !card.virtualCard) {
+              <button type="button" class="btn phone" [class.solid]="card.inWallet" (click)="onPhone.set(card)">
+                {{ card.inWallet ? 'Payer avec le téléphone' : 'Ajouter au téléphone' }}
+              </button>
+            }
             @if (card.prepaid && card.status !== 'CANCELLED') {
               <app-reserve [prepaid]="card.prepaid" />
               @if (card.prepaid.reservedBalanceCents > 0) {
@@ -64,7 +69,8 @@
             }
             @if (card.status === 'ACTIVE') {
               <p class="limits">
-                Plafonds : {{ limit(card.dailyLimitCents) }} par jour, {{ limit(card.monthlyLimitCents) }} par mois
+                @if (card.virtualCard) { {{ virtualLimits(card.virtualCard) }} } @else {
+                Plafonds : {{ limit(card.dailyLimitCents) }} par jour, {{ limit(card.monthlyLimitCents) }} par mois }
               </p>
               <button type="button" class="link" (click)="askBlock(card)">Bloquer cette carte</button>
             }
@@ -73,6 +79,14 @@
           <li class="empty">Aucune carte pour l’instant. Demandez-en une à votre agence.</li>
         }
       </ul>
+
+      @if (openAccounts().length) {
+        <div class="virtual">
+          <h3>Un achat sur un site que vous connaissez mal ?</h3>
+          <p>Payez avec une carte virtuelle : elle ne vit que 2 heures et ne dépasse pas le montant que vous fixez.</p>
+          <button type="button" class="btn" (click)="creatingVirtual.set(true)">Créer une carte virtuelle</button>
+        </div>
+      }
 
       @if (accounts().length > 1) {
         <h2>Vos comptes</h2>
@@ -132,6 +146,13 @@
 
 @if (prepaidAction(); as action) {
   <app-prepaid-dialog [card]="action.card" [mode]="action.mode" (done)="prepaidDone($event)" (closed)="prepaidAction.set(null)" />
+}
+
+@if (creatingVirtual()) {
+  <app-virtual-dialog [accounts]="openAccounts()" (closed)="virtualClosed($event)" />
+}
+@if (onPhone(); as card) {
+  <app-phone-dialog [card]="card" (closed)="phoneClosed($event)" />
 }
 
 <dialog #dialog aria-labelledby="block-title">

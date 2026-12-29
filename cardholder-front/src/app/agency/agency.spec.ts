@@ -75,7 +75,8 @@ describe('Espace Agence', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => http.verify());
+  // « ?. » : les tests sont mélangés, et le premier peut ne pas ouvrir l’agence
+  afterEach(() => http?.verify());
 
   it('ne montre les accès qu’à l’administrateur', fakeAsync(() => {
     start('AGENT');

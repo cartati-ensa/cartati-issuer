@@ -1,4 +1,5 @@
 export interface CardholderAccount {
+  accountNumber: string;
   balanceCents: number;
   reservedBalanceCents: number;
   currency: string;
@@ -16,6 +17,30 @@ export interface CardholderCard {
   monthlyLimitCents: number | null;
   /** Seulement pour une carte prépayée. */
   prepaid?: Prepaid | null;
+  /** Seulement pour une carte virtuelle (CFL-55). */
+  virtualCard?: VirtualCard | null;
+  /** Ajoutée au téléphone : elle peut payer par QR code. */
+  inWallet?: boolean;
+}
+
+/** Limites d'une carte virtuelle, fixées à sa création. merchantId null : tous les commerçants. */
+export interface VirtualCard {
+  expiresAt: string;
+  maxAmountCents: number;
+  merchantId: string | null;
+}
+
+/** Numéro complet et CVV : renvoyés à la création, jamais plus ensuite. */
+export interface NewVirtualCard {
+  cardToken: string;
+  pan: string;
+  maskedPan: string;
+  cvv: string;
+  expiryMonth: number;
+  expiryYear: number;
+  maxAmountCents: number;
+  merchantId: string | null;
+  virtualExpiresAt: string;
 }
 
 /** CFL-73 : le solde propre d'une carte prépayée. Le plafond limite les recharges, pas les remboursements. */

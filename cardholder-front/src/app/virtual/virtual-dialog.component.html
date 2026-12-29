@@ -1,0 +1,63 @@
+<dialog #dialog aria-labelledby="virtual-title" (cancel)="escape($event)">
+  <div class="scene">
+    <app-bank-card [card]="card()" [fullNumber]="issued()?.pan ?? '•••• •••• •••• ••••'" />
+  </div>
+  <div class="body">
+    @if (issued(); as card) {
+      @if (leaving()) {
+        <h2 id="virtual-title">Avez-vous gardé le numéro ?</h2>
+        <p>Une fois cette fenêtre fermée, la banque ne pourra plus l’afficher. La carte restera dans votre liste, sans
+          son numéro complet.</p>
+        <div class="choices">
+          <button type="button" class="btn" (click)="leaving.set(false)">Revoir la carte</button>
+          <button type="button" class="btn solid" (click)="leave()">Oui, fermer</button>
+        </div>
+      } @else {
+        <h2 id="virtual-title">Votre carte est prête</h2>
+        <p>Elle vit jusqu’à <strong>{{ until() }}</strong> et peut payer {{ money(card.maxAmountCents) }} en tout{{
+          card.merchantId ? ', seulement au ' + shop.name : '' }}. Son numéro ne s’affichera plus après.</p>
+        <dl>
+          <div><dt>CVV</dt><dd class="cvv">{{ card.cvv }}</dd></div>
+          <div><dt>Expiration à saisir</dt><dd>{{ card.expiryMonth < 10 ? '0' : '' }}{{ card.expiryMonth }}/{{ card.expiryYear % 100 }}</dd></div>
+        </dl>
+        <div class="quick">
+          <button type="button" (click)="copy('pan', card.pan)">{{ copied() === 'pan' ? 'Numéro copié' : 'Copier le numéro' }}</button>
+          <button type="button" (click)="copy('cvv', card.cvv)">{{ copied() === 'cvv' ? 'CVV copié' : 'Copier le CVV' }}</button>
+        </div>
+        @if (copied() === 'refus') { <p class="error" role="alert">Copie refusée par le navigateur : recopiez à la main.</p> }
+        <div class="choices">
+          <button type="button" class="btn solid" (click)="leave()">Terminer</button>
+        </div>
+      }
+    } @else {
+      <form (submit)="create($event)" novalidate>
+        <h2 id="virtual-title">Une carte pour un achat en ligne</h2>
+        <p>Elle a son propre numéro et disparaît au bout de 2 heures. Votre vraie carte reste cachée.</p>
+        <label for="ceiling">Elle pourra payer jusqu’à, en dirhams</label>
+        <input id="ceiling" class="sum" inputmode="decimal" autocomplete="off" autofocus placeholder="0" [value]="text()"
+          (input)="text.set($any($event.target).value); error.set('')" aria-describedby="ceiling-words"
+          [attr.aria-invalid]="!!error()" />
+        <p id="ceiling-words" class="words">{{ cents() ? inWords(cents()) + ', en tout' : 'Montant total, pour tous ses paiements' }}</p>
+        @if (accounts().length > 1) {
+          <label for="from">Compte à débiter</label>
+          <select id="from" (change)="account.set($any($event.target).value)">
+            @for (account of accounts(); track account.accountNumber) {
+              <option [value]="account.accountNumber">
+                Compte {{ $index + 1 }}, {{ money(account.balanceCents - account.reservedBalanceCents) }} disponibles
+              </option>
+            }
+          </select>
+        }
+        <label class="only">
+          <input type="checkbox" [checked]="shopOnly()" (change)="shopOnly.set($any($event.target).checked)" />
+          <span>Seulement au {{ shop.name }}<small>Volée, elle ne servira nulle part ailleurs.</small></span>
+        </label>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        <div class="choices">
+          <button type="button" class="btn" [disabled]="sending()" (click)="leave()">Annuler</button>
+          <button type="submit" class="btn solid" [disabled]="sending()">{{ sending() ? 'Création…' : 'Créer la carte' }}</button>
+        </div>
+      </form>
+    }
+  </div>
+</dialog>

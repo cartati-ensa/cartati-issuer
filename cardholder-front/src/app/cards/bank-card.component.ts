@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { CardholderCard } from '../models/cardholder.model';
 import { groupDigits } from '../shared/money';
 import { ridge, seeded } from '../shared/ridge';
+import { desertAt } from '../virtual/desert';
 
 /** Quatre heures de la journée : chaque carte en garde une, choisie par ses derniers chiffres. */
 const SKIES = ['noon', 'sunset', 'midnight', 'saffron'] as const;
@@ -13,12 +14,20 @@ const SKIES = ['noon', 'sunset', 'midnight', 'saffron'] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './bank-card.component.html',
   styleUrl: './bank-card.component.scss',
-  host: { '[attr.data-sky]': 'art().sky', '[class.off]': "card().status !== 'ACTIVE'" }
+  host: { '[attr.data-sky]': "desert() ? 'desert-' + desert()!.hour : art().sky", '[class.off]': "card().status !== 'ACTIVE'" }
 })
 export class BankCardComponent {
   readonly card = input.required<CardholderCard>();
   /** Numéro complet : seulement à l'émission, quand l'agence remet la carte. */
   readonly fullNumber = input('');
+
+  /** Heure affichée : seulement pour le soleil d'une carte virtuelle. */
+  readonly now = input(Date.now());
+
+  protected readonly desert = computed(() => {
+    const virtual = this.card().virtualCard;
+    return virtual ? desertAt(virtual.expiresAt, this.now()) : null;
+  });
 
   protected readonly art = computed(() => {
     const last4 = Number(this.card().maskedPan.slice(-4)) || 0;
@@ -45,7 +54,7 @@ export class BankCardComponent {
   );
 
   protected readonly type = computed(() =>
-    ({ DEBIT: 'Débit', CREDIT: 'Crédit', PREPAID: 'Prépayée' })[this.card().cardType] ?? this.card().cardType
+    this.card().virtualCard ? 'Virtuelle' : ({ DEBIT: 'Débit', CREDIT: 'Crédit', PREPAID: 'Prépayée' })[this.card().cardType] ?? this.card().cardType
   );
 
   protected readonly state = computed(() =>

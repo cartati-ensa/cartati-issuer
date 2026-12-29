@@ -6,8 +6,10 @@ import {
   CardholderAccount,
   CardholderCard,
   CardholderOperationPage,
+  NewVirtualCard,
   PendingCode
 } from '../models/cardholder.model';
+import { WalletCode } from '../models/wallet.model';
 
 @Injectable({ providedIn: 'root' })
 export class CardholderService {
@@ -43,6 +45,20 @@ export class CardholderService {
 
   closeCard(cardToken: string): Observable<unknown> {
     return this.http.post(`/api/v1/cardholder/cards/${encodeURIComponent(cardToken)}/close`, {});
+  }
+
+  createVirtualCard(accountNumber: string, maxAmountCents: number, merchantId: string | null): Observable<NewVirtualCard> {
+    return this.http.post<NewVirtualCard>('/api/v1/cardholder/virtual-cards', { accountNumber, maxAmountCents, merchantId });
+  }
+
+  addToWallet(cardToken: string, pan: string, cvv: string): Observable<unknown> {
+    return this.http.post(`/api/v1/cardholder/cards/${encodeURIComponent(cardToken)}/wallet`, { pan, cvv });
+  }
+
+  /** Réponse complète : l'en-tête Date donne l'heure du serveur, pour un compte à rebours juste. */
+  walletCode(cardToken: string): Observable<HttpResponse<WalletCode>> {
+    return this.http.post<WalletCode>(`/api/v1/cardholder/cards/${encodeURIComponent(cardToken)}/wallet/codes`, {},
+      { observe: 'response' });
   }
 
   blockCard(cardToken: string): Observable<CardBlockResponse> {

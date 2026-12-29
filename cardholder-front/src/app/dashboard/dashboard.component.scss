@@ -79,7 +79,22 @@ h2 { font-size: 1.55rem; line-height: 1.2; letter-spacing: -0.02em; }
 .wallet app-reserve { display: block; margin-top: 12px; }
 .refill { display: block; width: 100%; margin-top: 12px; }
 
-.wallet + h2 { margin-top: 28px; }
+.phone { display: block; width: 100%; margin-top: 12px; }
+
+.virtual {
+  margin-top: 22px;
+  padding: 18px 20px 20px;
+  border-radius: 16px;
+  // Une dune sous le texte, comme sur la carte
+  background: radial-gradient(120% 90px at 78% 100%, #e9bf83 98%, transparent) no-repeat, #fbeed6;
+  color: #3f1c10;
+
+  h3 { font-size: 1.12rem; line-height: 1.25; letter-spacing: -0.01em; }
+  p { margin: 6px 0 14px; }
+  .btn { border-color: #7c3428; background: #7c3428; color: #fff; }
+  .btn:hover { background: #5f2520; }
+}
+.virtual + h2 { margin-top: 28px; }
 .accounts li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .accounts .closed { color: var(--ink-soft); }
 

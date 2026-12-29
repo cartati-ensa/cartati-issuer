@@ -1,11 +1,19 @@
 <svg viewBox="0 0 340 214" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-  <circle class="orb" [attr.cx]="art().orb.x" [attr.cy]="art().orb.y" [attr.r]="art().orb.r" />
-  <g transform="translate(0 74)">
-    <path class="far" [attr.d]="art().far.path" />
-    <path class="snow" [attr.d]="art().far.snow" />
-  </g>
-  <g transform="translate(0 110)"><path class="near" [attr.d]="art().near.path" /></g>
-  <path class="ground" d="M0 172h340v42H0z" />
+  @if (desert(); as desert) {
+    <circle class="orb setting" cx="192" cy="0" r="27" [style.transform]="'translateY(' + desert.sunY + 'px)'" />
+    <path class="far" d="M0 128c40-22 74-30 112-20 34 9 52 4 84-14 38-21 78-22 144 14v106H0z" />
+    <path class="snow" d="M112 108c34 9 52 4 84-14-14 24-34 40-70 48-26 5-22-20-14-34z" />
+    <path class="near" d="M0 158c60-30 108-26 158-6 54 22 112 14 182-22v84H0z" />
+    <path class="track" d="M60 148c26 2 40 10 62 12M136 164c30 8 56 6 78 2" />
+  } @else {
+    <circle class="orb" [attr.cx]="art().orb.x" [attr.cy]="art().orb.y" [attr.r]="art().orb.r" />
+    <g transform="translate(0 74)">
+      <path class="far" [attr.d]="art().far.path" />
+      <path class="snow" [attr.d]="art().far.snow" />
+    </g>
+    <g transform="translate(0 110)"><path class="near" [attr.d]="art().near.path" /></g>
+    <path class="ground" d="M0 172h340v42H0z" />
+  }
 </svg>
 <span class="bank">Atlas Banque</span>
 <span class="type">{{ type() }}</span>

@@ -1,20 +1,19 @@
-<ion-card class="payment-qr">
-  <ion-card-header>
-    <ion-card-title>Payer avec le téléphone</ion-card-title>
-  </ion-card-header>
-  <ion-card-content>
-    @if (available()) {
-      <qrcode [qrdata]="payload()" [width]="220" [errorCorrectionLevel]="'M'" [margin]="2"></qrcode>
-      <ion-text color="medium">
-        <p>Présentez ce code au marchand. Il expire rapidement.</p>
-      </ion-text>
-    } @else {
-      <ion-text color="medium">
-        <p class="unavailable">
-          Le paiement par QR sera disponible une fois le portefeuille activé (CFL-55) et le service de
-          tokenisation en ligne (CFL-45).
-        </p>
-      </ion-text>
-    }
-  </ion-card-content>
-</ion-card>
+<svg viewBox="0 0 360 390" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle class="sun" r="21" [style.transform]="'translate(' + sun().x + 'px,' + sun().y + 'px)'" />
+  <g transform="translate(0 246)">
+    <path class="far" [attr.d]="mountains.path" />
+    <path class="snow" [attr.d]="mountains.snow" />
+  </g>
+  <path class="ground" d="M0 340h360v50H0z" />
+  <path class="frame" d="M34 390V150C34 104 88 78 128 58 152 46 170 32 180 18 190 32 208 46 232 58 272 78 326 104 326 150V390z" />
+  <path class="door" d="M44 390V154C44 112 94 88 134 68 156 57 171 45 180 34 189 45 204 57 226 68 266 88 316 112 316 154V390z" />
+</svg>
+<div class="plate">
+  @if (text(); as text) {
+    <div role="img" aria-label="QR code de paiement, à montrer au terminal du commerçant">
+      <qrcode [qrdata]="text" [width]="248" [margin]="2" errorCorrectionLevel="M" colorDark="#000000" colorLight="#ffffff" />
+    </div>
+  } @else {
+    <ng-content />
+  }
+</div>

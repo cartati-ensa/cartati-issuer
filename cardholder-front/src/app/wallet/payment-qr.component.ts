@@ -1,38 +1,34 @@
-import { ChangeDetectionStrategy, Component, Input, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { QRCodeModule } from 'angularx-qrcode';
-import {
-  IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonText
-} from '@ionic/angular/standalone';
-import { WalletPaymentCode } from '../models/wallet.model';
+import { WalletCode, qrText } from '../models/wallet.model';
+import { ridge } from '../shared/ridge';
 
-/**
- * Affichage du QR de paiement (CFL-56). Encode uniquement le token et le cryptogramme du canal
- * MOBILE_WALLET — aucun PAN, CVV, OTP ni JWT. Tant que la charge utile n'est pas fournie (null),
- * aucun QR n'est affiché : le composant n'est donc jamais une démo trompeuse dans le parcours réel.
- * La source de données (CFL-45 / CFL-55) n'étant pas publiée, il n'est encore branché à aucune route ;
- * il est vérifié par des fixtures de test, clairement identifiées comme telles.
- */
+/** Durée d'un code côté token-service : sert seulement à placer le soleil. */
+const LIFETIME_S = 120;
+
+/** Le code dans une porte de la médina. Le soleil traverse le ciel en 2 minutes : couché, le code ne vaut plus rien. */
 @Component({
   selector: 'app-payment-qr',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QRCodeModule, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonText],
+  imports: [QRCodeModule],
   templateUrl: './payment-qr.component.html',
-  styleUrl: './payment-qr.component.scss'
+  styleUrl: './payment-qr.component.scss',
+  host: { '[attr.data-hour]': 'hour()' }
 })
 export class PaymentQrComponent {
-  private readonly code = signal<WalletPaymentCode | null>(null);
+  readonly code = input<WalletCode | null>(null);
+  /** Secondes restantes. */
+  readonly left = input(0);
 
-  /** Charge utile MOBILE_WALLET à présenter. Null tant que CFL-45/CFL-55 ne la fournissent pas. */
-  @Input() set paymentCode(value: WalletPaymentCode | null) {
-    this.code.set(value ?? null);
-  }
-
-  /** Données réellement encodées dans le QR : token + cryptogramme seulement, aucun secret porteur. */
-  protected readonly payload = computed(() => {
+  protected readonly text = computed(() => {
     const code = this.code();
-    return code ? JSON.stringify({ token: code.token, cryptogram: code.cryptogram }) : '';
+    return code && this.left() > 0 ? qrText(code) : '';
   });
-
-  protected readonly available = computed(() => this.payload().length > 0);
+  protected readonly mountains = ridge([40, 90, 30, 60, 100, 45], 360, 110, 12);
+  protected readonly sun = computed(() => {
+    const course = 1 - Math.min(1, Math.max(0, this.left() / LIFETIME_S));
+    return { x: Math.round(180 - Math.cos(course * Math.PI) * 158), y: Math.round(292 - Math.sin(course * Math.PI) * 256) };
+  });
+  protected readonly hour = computed(() => (this.left() > 60 ? 'day' : this.left() > 20 ? 'gold' : 'dusk'));
 }

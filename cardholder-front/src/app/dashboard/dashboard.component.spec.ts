@@ -8,7 +8,7 @@ import { CardholderService } from '../services/cardholder.service';
 import { DashboardComponent } from './dashboard.component';
 
 const account = (values: Partial<CardholderAccount> = {}): CardholderAccount =>
-  ({ balanceCents: 12550, reservedBalanceCents: 2000, currency: 'MAD', status: 'ACTIVE', ...values });
+  ({ accountNumber: 'ATLAS-1', balanceCents: 12550, reservedBalanceCents: 2000, currency: 'MAD', status: 'ACTIVE', ...values });
 
 const card = (values: Partial<CardholderCard> = {}): CardholderCard => ({
   cardToken: 'opaque-card-token', maskedPan: '400000******7890', expiryMonth: 12, expiryYear: 2030, status: 'ACTIVE',
@@ -33,7 +33,7 @@ describe('DashboardComponent', () => {
 
   beforeEach(() => {
     bank = jasmine.createSpyObj('CardholderService', ['accounts', 'cards', 'operations', 'pendingCodes', 'blockCard',
-      'topUp', 'closeCard']);
+      'topUp', 'closeCard', 'createVirtualCard', 'addToWallet', 'walletCode']);
     bank.accounts.and.returnValue(of([account()]));
     bank.cards.and.returnValue(of([card()]));
     bank.operations.and.returnValue(page([]));
@@ -212,5 +212,42 @@ describe('DashboardComponent', () => {
       expect(text()).toContain('encore en cours');
       expect(query('app-prepaid-dialog .danger')).toBeNull();
     });
+  });
+
+  it('carte virtuelle : montre ses limites, puis disparaît quand elle expire', () => {
+    const virtual = (token: string, ms: number, merchantId: string | null = null) => card({
+      cardToken: token, dailyLimitCents: null,
+      virtualCard: { expiresAt: new Date(Date.now() + ms).toISOString(), maxAmountCents: 35000, merchantId }
+    });
+    bank.cards.and.returnValue(of([virtual('a', 6_110_000, 'M-0001'), virtual('b', -1000)]));
+    open();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.wallet app-bank-card').length).toBe(1);
+    expect(text()).toContain('Elle vit encore 1 h 42 et peut payer 350,00 MAD en tout, seulement au Souk du Mellah.');
+    expect(query('.phone')).toBeNull();
+  });
+
+  it('ouvre la création d’une carte virtuelle, sauf sans compte actif', () => {
+    open();
+    query<HTMLButtonElement>('.virtual .btn').click();
+    fixture.detectChanges();
+    expect(query('app-virtual-dialog')).not.toBeNull();
+    fixture.destroy();
+
+    bank.accounts.and.returnValue(of([account({ status: 'BLOCKED' })]));
+    open();
+    expect(query('.virtual')).toBeNull();
+  });
+
+  it('propose d’ajouter la carte au téléphone, pas si elle est bloquée', () => {
+    open();
+    expect(query('.phone').textContent).toContain('Ajouter au téléphone');
+    query<HTMLButtonElement>('.phone').click();
+    fixture.detectChanges();
+    expect(query('app-phone-dialog')).not.toBeNull();
+    fixture.destroy();
+
+    bank.cards.and.returnValue(of([card({ status: 'BLOCKED', inWallet: true })]));
+    open();
+    expect(query('.phone')).toBeNull();
   });
 });
