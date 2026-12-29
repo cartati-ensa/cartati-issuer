@@ -58,6 +58,7 @@ class CardholderServiceTest {
         List<CardholderAccountResponse> response = service.accounts(ownerId);
 
         assertThat(response).hasSize(1);
+        assertThat(response.getFirst().accountNumber()).isEqualTo("ACC-1");
         assertThat(response.getFirst().balanceCents()).isEqualTo(12550);
         assertThat(response.getFirst().reservedBalanceCents()).isEqualTo(2000);
         assertThat(response.getFirst().currency()).isEqualTo("MAD");
@@ -95,6 +96,32 @@ class CardholderServiceTest {
         assertThat(response.getFirst().dailyLimitCents()).isEqualTo(50000);
         assertThat(response.getFirst().monthlyLimitCents()).isEqualTo(300000);
         assertThat(response.getFirst().prepaid()).isNull();
+        assertThat(response.getFirst().virtualCard()).isNull();
+        assertThat(response.getFirst().inWallet()).isFalse();
+    }
+
+    /** CFL-55 : l'application montre ses limites, et la dit expirée dès que l'heure est passée. */
+    @Test
+    void virtualCardShowsItsLimitsAndExpiresOnTime() {
+        UUID ownerId = UUID.randomUUID();
+        Instant later = Instant.now().plusSeconds(3600);
+        when(cardRepository.findAllByOwnerUserId(ownerId))
+                .thenReturn(List.of(virtualCard(later), virtualCard(Instant.now().minusSeconds(1))));
+
+        List<CardholderCardResponse> response = service.cards(ownerId);
+
+        assertThat(response.getFirst().status()).isEqualTo(CardStatus.ACTIVE);
+        assertThat(response.getFirst().virtualCard())
+                .isEqualTo(new CardholderCardResponse.VirtualCard(later, 50000L, "M-0001"));
+        assertThat(response.getLast().status()).isEqualTo(CardStatus.EXPIRED);
+    }
+
+    private static Card virtualCard(Instant expiresAt) {
+        Card card = new Card("virtual-token", "400000******7890", 12, 2030, CardStatus.ACTIVE, CardType.DEBIT, null);
+        card.setVirtualExpiresAt(expiresAt);
+        card.setMaxAmount(new BigDecimal("500.00"));
+        card.setMerchantRestriction("M-0001");
+        return card;
     }
 
     /** CFL-73 : le porteur voit le solde de sa carte, son plafond et ce que son compte peut y verser. */

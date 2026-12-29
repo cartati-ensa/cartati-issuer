@@ -18,8 +18,15 @@
 :host([data-sky='midnight']) { --sky: #133f52; --orb: #f3efe0; --far: #1f6070; --near: #0a2733; --snow: #bfdde0; --top: #fff; }
 :host([data-sky='saffron']) { --sky: #f7d58c; --orb: #fff6df; --far: #cf8f2e; --near: #6b4418; --snow: #fff3d6; --top: #452a0c; }
 
+// Carte virtuelle : un désert dont le soleil se couche en 2 heures
+:host([data-sky='desert-day']) { --sky: #8fd0dc; --orb: #fff3c9; --far: #e0a252; --near: #a9592b; --snow: #f2c27a; --top: #12343c; }
+:host([data-sky='desert-gold']) { --sky: #f6b45f; --orb: #fff0c2; --far: #c96f3a; --near: #7c3428; --snow: #e8965a; --top: #3f1c10; }
+:host([data-sky='desert-dusk']) { --sky: #5a3a6b; --orb: #f2704a; --far: #8d3f56; --near: #35182f; --snow: #b2566a; --top: #fff; }
+
 svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .orb { fill: var(--orb); }
+.setting { transition: transform 1.2s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.track { fill: none; stroke: var(--far); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 5 9; }
 .far { fill: var(--far); }
 .near, .ground { fill: var(--near); }
 .snow { fill: var(--snow); }

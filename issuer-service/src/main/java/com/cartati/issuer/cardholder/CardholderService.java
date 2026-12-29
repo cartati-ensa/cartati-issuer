@@ -85,6 +85,7 @@ public class CardholderService {
 
     private CardholderAccountResponse toAccountResponse(Account account) {
         return new CardholderAccountResponse(
+                account.getAccountNumber(),
                 toCents(account.getBalance()),
                 toCents(account.getReservedBalance()),
                 account.getCurrency(),

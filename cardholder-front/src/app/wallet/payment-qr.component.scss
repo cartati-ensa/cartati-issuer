@@ -1,13 +1,15 @@
-.payment-qr {
-  display: block;
-  text-align: center;
+:host { position: relative; display: block; overflow: hidden; height: 390px; background: #a9d6d3; transition: background 2s; }
+:host([data-hour='gold']) { background: #f7d58c; }
+:host([data-hour='dusk']) { background: #f0a987; }
 
-  qrcode {
-    display: inline-block;
-    margin: 0 auto;
-  }
+svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sun { fill: var(--sun); transition: transform 1s linear; }
+:host([data-hour='dusk']) .sun { fill: #d9542f; }
+.far { fill: var(--ridge); }
+.snow { fill: #fff; }
+.ground { fill: var(--bank); }
+.frame { fill: var(--bank-dark); }
+.door { fill: #fff; }
 
-  .unavailable {
-    font-style: italic;
-  }
-}
+// Le code garde une marge blanche tout autour : sans elle, la caméra du terminal ne le lit pas
+.plate { position: absolute; right: 0; bottom: 14px; left: 0; display: grid; place-items: center; min-height: 248px; }
