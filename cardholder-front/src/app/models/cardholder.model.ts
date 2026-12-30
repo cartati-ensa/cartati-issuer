@@ -91,3 +91,15 @@ export interface CardBlockResponse {
   status: 'BLOCKED';
   message: string;
 }
+
+/** CFL-30 : une nouvelle d'un paiement, envoyée par le switch à la banque. */
+export interface PaymentNews {
+  id: string;
+  type: 'AUTORISEE' | 'REFUSEE' | 'ANNULEE' | 'REMBOURSEMENT';
+  transactionId: string;
+  declineCode: string | null;
+  amountCents: number;
+  currency: string;
+  maskedPan: string | null;
+  occurredAt: string;
+}

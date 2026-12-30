@@ -1,0 +1,42 @@
+:host { display: block; }
+:host(.quiet) { display: none; }
+
+section {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: center;
+  overflow: hidden;
+  padding: 14px 18px 8px;
+  border-radius: 18px;
+  // Le ciel où vole la cigogne
+  background: linear-gradient(100deg, #cfe5e1, var(--surface) 62%);
+}
+[data-mood='sad'] { background: linear-gradient(100deg, #f3d9cf, var(--surface) 62%); }
+
+.stork { width: 104px; overflow: visible; animation: land 1.1s cubic-bezier(0.2, 0.75, 0.25, 1) both; }
+.body, .wing path { fill: #fff; stroke: #14312d; stroke-width: 1.6; stroke-linejoin: round; }
+.back path { fill: #dfe9e7; }
+.tail, .wing .tip { fill: #14312d; }
+.leg, .beak { stroke: var(--dusk); fill: var(--dusk); stroke-width: 2.2; stroke-linecap: round; }
+.eye { fill: #14312d; }
+.wing { transform-origin: 82px 54px; animation: beat 0.36s ease-in-out 4 alternate; }
+.letter { fill: none; stroke: #8a5a00; stroke-width: 1.6; stroke-linejoin: round;
+  rect { fill: #fbe6b8; }
+}
+
+li + li { margin-top: 10px; }
+strong { display: block; line-height: 1.3; text-wrap: balance; }
+small { color: var(--ink-soft); font-size: 0.92rem; }
+.actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 20px; }
+.link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--bank); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+@media (min-width: 860px) {
+  section { grid-template-columns: 132px minmax(0, 1fr) auto; padding: 14px 24px; }
+  .stork { width: 132px; }
+  .actions { grid-column: 3; }
+}
+
+@keyframes land { from { transform: translate(-150px, -46px) rotate(-9deg); } }
+@keyframes beat { to { transform: scaleY(0.45) rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .stork, .wing { animation: none; } }

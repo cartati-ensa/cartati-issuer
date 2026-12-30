@@ -7,6 +7,7 @@ import {
   CardholderCard,
   CardholderOperationPage,
   NewVirtualCard,
+  PaymentNews,
   PendingCode
 } from '../models/cardholder.model';
 import { WalletCode } from '../models/wallet.model';
@@ -36,6 +37,11 @@ export class CardholderService {
   /** Réponse complète : l'en-tête Date donne l'heure du serveur, pour un compte à rebours juste. */
   pendingCodes(): Observable<HttpResponse<PendingCode[]>> {
     return this.http.get<PendingCode[]>('/api/v1/cardholder/authorizations/pending-otp', { observe: 'response' });
+  }
+
+  /** CFL-30 : les 20 dernières nouvelles, la plus récente d'abord. */
+  news(): Observable<PaymentNews[]> {
+    return this.http.get<PaymentNews[]>('/api/v1/cardholder/notifications');
   }
 
   /** transactionId identifie la recharge : la renvoyer ne débite pas deux fois. */

@@ -32,11 +32,12 @@ describe('DashboardComponent', () => {
     (fixture.nativeElement as HTMLElement).querySelector<T>(selector)!;
 
   beforeEach(() => {
-    bank = jasmine.createSpyObj('CardholderService', ['accounts', 'cards', 'operations', 'pendingCodes', 'blockCard',
+    bank = jasmine.createSpyObj('CardholderService', ['accounts', 'cards', 'operations', 'pendingCodes', 'news', 'blockCard',
       'topUp', 'closeCard', 'createVirtualCard', 'addToWallet', 'walletCode']);
     bank.accounts.and.returnValue(of([account()]));
     bank.cards.and.returnValue(of([card()]));
     bank.operations.and.returnValue(page([]));
+    bank.news.and.returnValue(of([]));
     bank.pendingCodes.and.returnValue(of(new HttpResponse({ body: [], headers: new HttpHeaders() })));
     TestBed.configureTestingModule({
       imports: [DashboardComponent],

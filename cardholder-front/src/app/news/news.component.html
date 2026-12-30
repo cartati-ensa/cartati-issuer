@@ -1,0 +1,29 @@
+<p class="sr" aria-live="polite">{{ letters().length ? letters()[0].text : '' }}</p>
+@if (letters().length) {
+  <section aria-label="Nouvelles de vos paiements" [attr.data-mood]="shown()[0].mood">
+    @for (letter of letters().slice(0, 1); track letter.id) {
+      <svg class="stork" viewBox="0 0 150 110" aria-hidden="true">
+        <g class="wing back"><path d="M74 46 C58 20 34 10 10 14 C18 20 20 24 18 27 C26 27 28 31 27 34 C35 33 38 37 38 40 C48 40 58 48 70 56z" /></g>
+        <path class="leg" d="M46 60 20 72M48 63 24 78" />
+        <path class="body" d="M42 58 C54 46 78 42 96 50 C104 52 110 48 115 41 C119 34 128 33 131 39 C133 43 130 47 126 47 C122 58 108 68 88 70 C70 72 54 68 42 58z" />
+        <path class="tail" d="M42 58 C36 56 30 58 26 62 C34 64 44 66 52 65z" />
+        <path class="beak" d="M130 38 149 44 129 45z" /><circle class="eye" cx="125.5" cy="39.5" r="1.5" />
+        <g class="wing"><path d="M88 50 C80 24 62 6 38 2 C44 9 45 13 42 16 C50 17 52 21 50 25 C58 25 60 30 58 34 C66 38 74 50 84 60z" /><path class="tip" d="M38 2 C44 9 45 13 42 16 C50 17 52 21 50 25 C57 25 60 29 58 34 C66 34 68 30 66 22 C58 11 49 5 38 2z" /></g>
+        <g class="letter"><path class="string" d="M147 44v9" /><rect x="133" y="53" width="28" height="19" rx="2" transform="translate(-12 0)" /><path d="m121 54 14 10 14-10" /></g>
+      </svg>
+    }
+    <ul>
+      @for (letter of shown(); track letter.id) {
+        <li><strong>{{ letter.text }}</strong><small>{{ letter.detail }}</small></li>
+      }
+    </ul>
+    <div class="actions">
+      @if (letters().length > 1) {
+        <button type="button" class="link" [attr.aria-expanded]="open()" (click)="open.set(!open())">
+          {{ open() ? 'Montrer moins' : letters().length === 2 ? 'Voir l’autre nouvelle' : 'Voir les ' + (letters().length - 1) + ' autres' }}
+        </button>
+      }
+      <button type="button" class="link" (click)="markRead()">C’est lu</button>
+    </div>
+  </section>
+}
