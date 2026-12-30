@@ -84,6 +84,12 @@ cartati:
         enabled: ${RECONCILIATION_KAFKA_ENABLED:false}
         topic: ${RECONCILIATION_TOPIC:cartati.settlement}
         group-id: ${RECONCILIATION_KAFKA_GROUP_ID:issuer-service}
+    # CFL-30 : notifications du porteur. Suit le réglage de la compensation : rien à changer sur la VM.
+    notifications:
+      kafka:
+        enabled: ${NOTIFICATIONS_KAFKA_ENABLED:${RECONCILIATION_KAFKA_ENABLED:false}}
+        topic: ${NOTIFICATIONS_TOPIC:cartati.notifications}
+        group-id: ${NOTIFICATIONS_KAFKA_GROUP_ID:issuer-service-notifications}
 
 bankati:
   jwt:

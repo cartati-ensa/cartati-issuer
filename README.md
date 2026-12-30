@@ -46,6 +46,7 @@ besoin ; les autres routes s'appellent depuis le réseau Docker :
 | `POST` | `/api/v1/cardholder/virtual-cards` | JWT CLIENT propriétaire (via la Gateway) | Créer une carte virtuelle de 2 h : numéro et CVV renvoyés **une seule fois** (CFL-53) |
 | `POST` | `/api/v1/cardholder/cards/{cardToken}/wallet` | JWT CLIENT propriétaire (via la Gateway) | Ajouter la carte au téléphone : `pan` et `cvv`, vérifiés puis échangés contre un token (CFL-55) |
 | `POST` | `/api/v1/cardholder/cards/{cardToken}/wallet/codes` | JWT CLIENT propriétaire (via la Gateway) | Un code pour un seul paiement, valable 2 min : `token`, `cryptogram`, `expiresAt` (CFL-55) |
+| `GET` | `/api/v1/cardholder/notifications` | JWT CLIENT (via la Gateway) | Les 20 dernières nouvelles de ses paiements, reçues du switch par Kafka (CFL-30) |
 | `GET` | `/api/v1/cardholder/authorizations/{transactionId}/otp` | JWT CLIENT propriétaire (via la Gateway) | Consulter l'OTP (CFL-48) |
 
 Ne jamais créer de comptes ou de cartes en SQL : le PAN n'est stocké que sous forme d'empreinte HMAC, et

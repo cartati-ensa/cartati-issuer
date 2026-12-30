@@ -7,6 +7,7 @@ import { AuthService } from '../auth/auth.service';
 import { BankCardComponent } from '../cards/bank-card.component';
 import { PaymentCodesComponent } from '../codes/payment-codes.component';
 import { CardholderAccount, CardholderCard, CardholderOperation, VirtualCard } from '../models/cardholder.model';
+import { NewsComponent } from '../news/news.component';
 import { CardholderService } from '../services/cardholder.service';
 import { PrepaidDialogComponent } from '../prepaid/prepaid-dialog.component';
 import { ReserveComponent } from '../prepaid/reserve.component';
@@ -39,8 +40,8 @@ const shortDay = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Casablanca
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    LandscapeComponent, BankCardComponent, PaymentCodesComponent, PrepaidDialogComponent, ReserveComponent,
-    VirtualDialogComponent, PhoneDialogComponent
+    LandscapeComponent, BankCardComponent, PaymentCodesComponent, NewsComponent, PrepaidDialogComponent,
+    ReserveComponent, VirtualDialogComponent, PhoneDialogComponent
   ],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
